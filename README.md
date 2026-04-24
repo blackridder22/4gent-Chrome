@@ -23,10 +23,21 @@ pnpm dev
 Set these values in `apps/api/.env.local`:
 
 ```bash
-AI_GATEWAY_API_KEY=your_vercel_ai_gateway_key
-DEFAULT_MODEL_ID=anthropic/claude-sonnet-4.6
+AI_GATEWAY_API_KEY=
+DEFAULT_MODEL_ID=ollama/llama3.2
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_KEEP_ALIVE=10m
 ALLOWED_EXTENSION_ORIGINS=*
 ```
+
+For no-cost local testing, run Ollama and pull the default model:
+
+```bash
+ollama serve
+ollama pull llama3.2
+```
+
+AI Gateway models remain available by setting `DEFAULT_MODEL_ID` or the UI model selector to an approved non-Ollama model and providing `AI_GATEWAY_API_KEY`.
 
 For a packed Chrome extension, replace `ALLOWED_EXTENSION_ORIGINS=*` with the final extension origin:
 
@@ -47,7 +58,7 @@ The side panel should call `POST /api/chat` with AI SDK `messages` plus optional
       "parts": [{ "type": "text", "text": "Summarize this" }]
     }
   ],
-  "modelId": "anthropic/claude-sonnet-4.6",
+  "modelId": "ollama/llama3.2",
   "quickActionId": "summarize-text",
   "context": {
     "tab": {

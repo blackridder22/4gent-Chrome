@@ -1,7 +1,7 @@
 import { chatRequestSchema } from "@4gent/shared";
 import { convertToModelMessages, streamText, type UIMessage } from "ai";
 import { buildSystemPrompt } from "@/ai/system-prompt";
-import { resolveModelId } from "@/ai/gateway";
+import { resolveChatModel } from "@/ai/gateway";
 import { corsHeaders, optionsResponse } from "@/http/cors";
 import { jsonError } from "@/http/errors";
 
@@ -20,11 +20,11 @@ export async function POST(request: Request) {
   }
 
   const { messages, modelId, context, quickActionId } = parsed.data;
-  const resolvedModelId = resolveModelId(modelId);
+  const resolved = resolveChatModel(modelId);
 
   try {
     const result = streamText({
-      model: resolvedModelId,
+      model: resolved.model,
       system: buildSystemPrompt({ context, quickActionId }),
       messages: await convertToModelMessages(
         messages as Array<Omit<UIMessage, "id">>,

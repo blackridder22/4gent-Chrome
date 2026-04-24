@@ -1,4 +1,3 @@
-import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "wxt";
 
@@ -23,7 +22,7 @@ export default defineConfig({
     },
   },
   vite: () => ({
-    plugins: [react(), tailwindcss()],
+    plugins: [tailwindcss()],
   }),
   dev: {
     server: {
