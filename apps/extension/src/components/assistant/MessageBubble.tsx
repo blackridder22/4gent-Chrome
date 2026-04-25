@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { FileText } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { cn } from "@/lib/utils";
 
@@ -21,19 +22,61 @@ export function MessageBubble({ message }: { message: UIMessage }) {
         )}
       >
         {message.parts.map((part, index) => {
-          if (part.type !== "text") {
-            return null;
+          if (part.type === "file") {
+            if (part.mediaType?.startsWith("image/")) {
+              return (
+                <img
+                  key={index}
+                  src={part.url}
+                  alt={part.filename ?? "Attached image"}
+                  className="mt-2 max-h-56 rounded-md border object-contain"
+                />
+              );
+            }
+
+            return (
+              <div
+                key={index}
+                className="mt-2 flex items-center gap-2 rounded-md border bg-background/60 px-2 py-1 text-xs"
+              >
+                <FileText className="size-3.5" />
+                <span className="truncate">{part.filename ?? "Attached file"}</span>
+              </div>
+            );
           }
 
-          if (isUser) {
-            return <p key={index}>{part.text}</p>;
+          if (part.type === "text") {
+            if (isUser) {
+              return <p key={index}>{part.text}</p>;
+            }
+
+            return (
+              <div key={index} className="ai-markdown prose prose-sm max-w-none">
+                <Streamdown
+                  mode={message.role === "assistant" ? "streaming" : "static"}
+                  parseIncompleteMarkdown
+                  controls={{
+                    table: {
+                      copy: true,
+                      download: true,
+                      fullscreen: true,
+                    },
+                    code: {
+                      copy: true,
+                      download: true,
+                    },
+                  }}
+                  linkSafety={{
+                    enabled: true,
+                  }}
+                >
+                  {part.text}
+                </Streamdown>
+              </div>
+            );
           }
 
-          return (
-            <div key={index} className="prose prose-sm max-w-none dark:prose-invert">
-              <Streamdown>{part.text}</Streamdown>
-            </div>
-          );
+          return null;
         })}
       </div>
     </article>

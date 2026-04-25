@@ -1,5 +1,21 @@
-export const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+export const defaultApiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 
-export function chatEndpoint() {
-  return `${apiUrl.replace(/\/$/, "")}/api/chat`;
+export function normalizeApiUrl(value: string) {
+  return value.trim().replace(/\/$/, "");
+}
+
+export function chatEndpoint(apiUrl = defaultApiUrl) {
+  return `${normalizeApiUrl(apiUrl)}/api/chat`;
+}
+
+export function healthEndpoint(apiUrl = defaultApiUrl) {
+  return `${normalizeApiUrl(apiUrl)}/api/health`;
+}
+
+export function modelsEndpoint(apiUrl = defaultApiUrl) {
+  return `${normalizeApiUrl(apiUrl)}/api/models`;
+}
+
+export function titleEndpoint(apiUrl = defaultApiUrl) {
+  return `${normalizeApiUrl(apiUrl)}/api/title`;
 }

@@ -11,6 +11,12 @@
   },
   "dependencies": {
     "@4gent/shared": "workspace:*",
+    "@ai-sdk/anthropic": "^3.0.71",
+    "@ai-sdk/google": "^3.0.64",
+    "@ai-sdk/moonshotai": "^2.0.16",
+    "@ai-sdk/openai": "^3.0.53",
+    "@ai-sdk/perplexity": "^3.0.29",
+    "@ai-sdk/xai": "^3.0.83",
     "ai": "^6.0.168",
     "ai-sdk-ollama": "^3.8.3",
     "next": "^16.2.4",

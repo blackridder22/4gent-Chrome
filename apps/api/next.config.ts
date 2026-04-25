@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@4gent/shared"],
   turbopack: {
     root: workspaceRoot,
+    resolveAlias: {
+      "@4gent/shared": "./packages/shared/src/index.ts",
+    },
   },
 };
 

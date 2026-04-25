@@ -17,6 +17,16 @@ function formatContext(context?: BrowserContextPayload) {
     lines.push(`- Tab URL: ${context.tab.url ?? "unknown"}`);
   }
 
+  if (context?.tabs?.length) {
+    lines.push("");
+    lines.push("Open browser tabs:");
+    context.tabs.slice(0, 30).forEach((tab, index) => {
+      lines.push(
+        `${index + 1}. ${tab.title ?? "Untitled"} - ${tab.url ?? "unknown URL"}`,
+      );
+    });
+  }
+
   if (context?.selection?.text) {
     lines.push("");
     lines.push("Selected text:");

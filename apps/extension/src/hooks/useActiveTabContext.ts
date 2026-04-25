@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import type { BrowserContextPayload } from "@4gent/shared";
+import type { BrowserContextPayload, ContextPreference } from "@4gent/shared";
 import { getActiveTabContext } from "@/lib/chrome-messaging";
 
+const CONTEXT_PREFERENCE_KEY = "4gent:context-preference";
+
 export function useActiveTabContext() {
+  const [preference, setPreferenceState] =
+    useState<ContextPreference>("current-page");
   const [context, setContext] = useState<BrowserContextPayload>();
   const [removed, setRemoved] = useState({
     tab: false,
+    tabs: false,
     selection: false,
     pageExcerpt: false,
   });
@@ -17,10 +22,11 @@ export function useActiveTabContext() {
     setError(undefined);
 
     try {
-      const nextContext = await getActiveTabContext();
+      const nextContext = await getActiveTabContext(preference);
       setContext(nextContext);
       setRemoved({
         tab: false,
+        tabs: false,
         selection: false,
         pageExcerpt: false,
       });
@@ -29,6 +35,22 @@ export function useActiveTabContext() {
     } finally {
       setIsLoading(false);
     }
+  }, [preference]);
+
+  useEffect(() => {
+    chrome.storage.local.get(CONTEXT_PREFERENCE_KEY).then((stored) => {
+      const storedPreference = stored[CONTEXT_PREFERENCE_KEY] as
+        | ContextPreference
+        | undefined;
+
+      if (
+        storedPreference === "all-pages" ||
+        storedPreference === "current-page" ||
+        storedPreference === "none"
+      ) {
+        setPreferenceState(storedPreference);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -37,12 +59,20 @@ export function useActiveTabContext() {
 
   const activeContext: BrowserContextPayload = {
     tab: removed.tab ? undefined : context?.tab,
+    tabs: removed.tabs ? undefined : context?.tabs,
     selection: removed.selection ? undefined : context?.selection,
     pageExcerpt: removed.pageExcerpt ? undefined : context?.pageExcerpt,
   };
 
+  const setPreference = (nextPreference: ContextPreference) => {
+    setPreferenceState(nextPreference);
+    void chrome.storage.local.set({ [CONTEXT_PREFERENCE_KEY]: nextPreference });
+  };
+
   return {
     context: activeContext,
+    preference,
+    setPreference,
     isLoading,
     error,
     refresh,

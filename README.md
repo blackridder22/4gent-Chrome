@@ -8,6 +8,7 @@ The backend is a Next.js API app in `apps/api`. It exposes:
 
 - `POST /api/chat` for AI SDK UI message streaming.
 - `OPTIONS /api/chat` for extension-friendly CORS preflight.
+- `GET /api/models` for the backend-approved provider/model registry.
 - `GET /api/health` for smoke checks.
 
 Shared request schemas live in `packages/shared` so the extension UI can send the same typed browser context payload that the backend validates.
@@ -23,21 +24,28 @@ pnpm dev
 Set these values in `apps/api/.env.local`:
 
 ```bash
-AI_GATEWAY_API_KEY=
-DEFAULT_MODEL_ID=ollama/llama3.2
+DEFAULT_MODEL_ID=ollama/qwen2.5:latest
 OLLAMA_BASE_URL=http://127.0.0.1:11434
 OLLAMA_KEEP_ALIVE=10m
 ALLOWED_EXTENSION_ORIGINS=*
+OPENAI_API_KEY=
+GOOGLE_GENERATIVE_AI_API_KEY=
+ANTHROPIC_API_KEY=
+PERPLEXITY_API_KEY=
+MOONSHOT_API_KEY=
+XAI_API_KEY=
 ```
 
 For no-cost local testing, run Ollama and pull the default model:
 
 ```bash
 ollama serve
-ollama pull llama3.2
+ollama pull qwen2.5
 ```
 
-AI Gateway models remain available by setting `DEFAULT_MODEL_ID` or the UI model selector to an approved non-Ollama model and providing `AI_GATEWAY_API_KEY`.
+Cloud models are available by setting `DEFAULT_MODEL_ID` or the UI model selector to an approved non-Ollama model and providing that provider's API key.
+
+The full UI/backend request contract is documented in `docs/BACKEND_API_CONTRACT.md`.
 
 For a packed Chrome extension, replace `ALLOWED_EXTENSION_ORIGINS=*` with the final extension origin:
 
@@ -58,7 +66,7 @@ The side panel should call `POST /api/chat` with AI SDK `messages` plus optional
       "parts": [{ "type": "text", "text": "Summarize this" }]
     }
   ],
-  "modelId": "ollama/llama3.2",
+  "modelId": "ollama/qwen2.5:latest",
   "quickActionId": "summarize-text",
   "context": {
     "tab": {

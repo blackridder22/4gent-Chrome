@@ -28,7 +28,7 @@ export function QuickActions({
   onSelectPrompt: (prompt: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2">
+    <div className="quick-actions flex flex-wrap items-center justify-center gap-2">
       {quickActions.map((action) => {
         const Icon = iconMap[action.id];
 

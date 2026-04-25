@@ -1,4 +1,10 @@
-import { CONTEXT_LIMITS, truncateText, type BrowserContextPayload } from "@4gent/shared";
+import {
+  CONTEXT_LIMITS,
+  truncateText,
+  type BrowserContextPayload,
+  type ContextPreference,
+  type TabContext,
+} from "@4gent/shared";
 import type {
   PageContextRequest,
   PageContextResponse,
@@ -27,7 +33,7 @@ export default defineBackground(() => {
       return false;
     }
 
-    getActiveTabContext()
+    getActiveTabContext(message.preference ?? "current-page")
       .then((context) => sendResponse({ ok: true, context } satisfies RuntimeResponse))
       .catch((error) =>
         sendResponse({
@@ -40,7 +46,13 @@ export default defineBackground(() => {
   });
 });
 
-async function getActiveTabContext(): Promise<BrowserContextPayload> {
+async function getActiveTabContext(
+  preference: ContextPreference,
+): Promise<BrowserContextPayload> {
+  if (preference === "none") {
+    return {};
+  }
+
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
   const context: BrowserContextPayload = {
@@ -51,6 +63,14 @@ async function getActiveTabContext(): Promise<BrowserContextPayload> {
       favIconUrl: tab?.favIconUrl,
     },
   };
+
+  if (preference === "all-pages") {
+    const tabs = await chrome.tabs.query({ currentWindow: true });
+    context.tabs = tabs
+      .map(toTabContext)
+      .filter((item) => item.url || item.title)
+      .slice(0, 40);
+  }
 
   if (!tab?.id || !canRunContentScript(tab.url)) {
     return context;
@@ -106,6 +126,15 @@ async function getActiveTabContext(): Promise<BrowserContextPayload> {
   }
 
   return context;
+}
+
+function toTabContext(tab: chrome.tabs.Tab): TabContext {
+  return {
+    id: tab.id,
+    url: tab.url,
+    title: tab.title,
+    favIconUrl: tab.favIconUrl,
+  };
 }
 
 function canRunContentScript(url?: string) {

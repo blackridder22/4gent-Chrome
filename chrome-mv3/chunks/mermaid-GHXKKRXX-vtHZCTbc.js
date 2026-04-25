@@ -1,1 +1,0 @@
-import{i as e}from"./sidepanel-BnPk7JRH.js";export{e as Mermaid};

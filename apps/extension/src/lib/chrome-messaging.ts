@@ -1,7 +1,8 @@
-import type { BrowserContextPayload } from "@4gent/shared";
+import type { BrowserContextPayload, ContextPreference } from "@4gent/shared";
 
 export type RuntimeRequest = {
   type: "GET_ACTIVE_TAB_CONTEXT";
+  preference?: ContextPreference;
 };
 
 export type RuntimeResponse =
@@ -23,9 +24,10 @@ export type PageContextResponse = {
   pageText?: string;
 };
 
-export async function getActiveTabContext() {
+export async function getActiveTabContext(preference: ContextPreference) {
   const response = await chrome.runtime.sendMessage<RuntimeRequest, RuntimeResponse>({
     type: "GET_ACTIVE_TAB_CONTEXT",
+    preference,
   });
 
   if (!response.ok) {

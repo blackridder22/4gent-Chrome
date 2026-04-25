@@ -7,7 +7,7 @@ export function WelcomeScreen({
   onSelectPrompt: (prompt: string) => void;
 }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-8 text-center">
+    <div className="welcome-screen flex flex-1 flex-col items-center justify-center gap-8 overflow-y-auto px-6 py-8 text-center">
       <LogoMark />
       <div className="flex max-w-[360px] flex-col gap-2.5">
         <div>

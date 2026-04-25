@@ -1,5 +1,5 @@
 import { ToolLoopAgent } from "ai";
-import { resolveChatModel } from "./gateway";
+import { resolveChatModel } from "./models";
 
 const defaultModel = resolveChatModel();
 

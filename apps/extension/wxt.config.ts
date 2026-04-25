@@ -8,7 +8,7 @@ export default defineConfig({
     name: "4gent",
     description: "AI side panel for Chrome with page context.",
     version: "0.0.1",
-    permissions: ["sidePanel", "activeTab", "storage", "scripting"],
+    permissions: ["sidePanel", "activeTab", "storage", "scripting", "tabs"],
     host_permissions: [
       "http://localhost:3000/*",
       "http://localhost:3001/*",
@@ -16,6 +16,16 @@ export default defineConfig({
     ],
     action: {
       default_title: "Open 4gent",
+      default_icon: {
+        "16": "agent-chrome-16.png",
+        "48": "agent-chrome-48.png",
+        "128": "agent-chrome-128.png",
+      },
+    },
+    icons: {
+      "16": "agent-chrome-16.png",
+      "48": "agent-chrome-48.png",
+      "128": "agent-chrome-128.png",
     },
     side_panel: {
       default_path: "sidepanel.html",

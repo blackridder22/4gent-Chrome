@@ -1,7 +1,7 @@
 import { chatRequestSchema } from "@4gent/shared";
 import { convertToModelMessages, streamText, type UIMessage } from "ai";
 import { buildSystemPrompt } from "@/ai/system-prompt";
-import { resolveChatModel } from "@/ai/gateway";
+import { resolveChatModel } from "@/ai/models";
 import { corsHeaders, optionsResponse } from "@/http/cors";
 import { jsonError } from "@/http/errors";
 

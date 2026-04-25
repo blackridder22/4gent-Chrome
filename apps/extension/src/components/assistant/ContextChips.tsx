@@ -1,10 +1,12 @@
-import { FileText, Globe2, RefreshCw, TextSelect, X } from "lucide-react";
+import { FileText, Globe2, PanelTop, RefreshCw, TextSelect, X } from "lucide-react";
 import type { BrowserContextPayload } from "@4gent/shared";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+type ContextScope = "tab" | "tabs" | "selection" | "pageExcerpt";
+
 type ContextChip = {
-  key: "tab" | "selection" | "pageExcerpt";
+  key: ContextScope;
   label: string;
   icon: typeof Globe2;
 };
@@ -24,7 +26,7 @@ export function ContextChips({
   isLoading: boolean;
   error?: string;
   onRefresh: () => void;
-  onRemove: (scope: "tab" | "selection" | "pageExcerpt") => void;
+  onRemove: (scope: ContextScope) => void;
 }) {
   const chips = [
     context?.tab?.url || context?.tab?.title
@@ -39,6 +41,13 @@ export function ContextChips({
           key: "selection" as const,
           label: "Selection",
           icon: TextSelect,
+        }
+      : undefined,
+    context?.tabs?.length
+      ? {
+          key: "tabs" as const,
+          label: `${context.tabs.length} open tabs`,
+          icon: PanelTop,
         }
       : undefined,
     context?.pageExcerpt?.text

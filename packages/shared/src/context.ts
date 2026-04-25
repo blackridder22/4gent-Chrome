@@ -9,6 +9,7 @@ export const tabContextSchema = z.object({
 
 export const browserContextSchema = z.object({
   tab: tabContextSchema.optional(),
+  tabs: z.array(tabContextSchema).optional(),
   selection: z
     .object({
       text: z.string().min(1),
@@ -26,6 +27,7 @@ export const browserContextSchema = z.object({
 
 export type TabContext = z.infer<typeof tabContextSchema>;
 export type BrowserContextPayload = z.infer<typeof browserContextSchema>;
+export type ContextPreference = "all-pages" | "current-page" | "none";
 
 export const CONTEXT_LIMITS = {
   selectionChars: 6000,
@@ -49,6 +51,7 @@ export function hasUsableContext(context?: BrowserContextPayload) {
   return Boolean(
     context?.tab?.url ||
       context?.tab?.title ||
+      (context?.tabs && context.tabs.length > 0) ||
       context?.selection?.text ||
       context?.pageExcerpt?.text,
   );
