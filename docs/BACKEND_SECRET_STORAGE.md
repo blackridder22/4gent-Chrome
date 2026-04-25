@@ -1,57 +1,76 @@
-# Backend Secret Storage Plan
+# Local Provider Key Storage
 
-The Chrome extension must not store provider API keys. Extension storage is fine
-for UI preferences, local thread cache, selected model, and backend URL, but not
-for long-lived OpenAI, Google, Anthropic, Perplexity, MoonshotAI, or xAI keys.
+The current local-first Chrome extension stores provider API keys directly in
+`chrome.storage.local`.
 
-## Is A Database Required?
+This is intentionally simple for self-hosted and local usage. There is no
+encrypted vault, passphrase, unlock flow, auth system, backend database, or
+backend-managed provider key storage in this phase.
 
-Not for the current local developer setup. For local use, provider keys can stay
-in `apps/api/.env.local`, and the extension only calls the backend.
+## Storage Location
 
-A database becomes required when the product supports user-managed provider keys
-from the Settings UI. At that point the backend needs a durable per-user secret
-store because keys cannot safely live in the extension bundle or browser storage.
+The extension uses `chrome.storage.local` as its local database for:
 
-## Required Backend Pieces
+- Chat sessions
+- Settings
+- Backend API URL
+- Selected model
+- Context preference
+- Provider API keys
 
-- Authentication, so a stored key belongs to a specific user.
-- A `users` table or equivalent account record.
-- A `provider_credentials` table keyed by user and provider.
-- Encryption at rest for API keys before database write.
-- A key-management boundary such as KMS, hosted secret storage, or an encrypted
-  application secret that is not committed to the repo.
-- API routes for create/update/delete/list status:
-  - `GET /api/provider-keys`
-  - `PUT /api/provider-keys/:provider`
-  - `DELETE /api/provider-keys/:provider`
-- Status-only responses to the extension, for example `configured: true`, never
-  the raw API key.
+Provider keys are stored under:
 
-## Suggested Shape
-
-```txt
-users
-  id
-  email
-  created_at
-
-provider_credentials
-  id
-  user_id
-  provider
-  encrypted_api_key
-  created_at
-  updated_at
-  last_validated_at
+```ts
+const PROVIDER_KEYS_STORAGE_KEY = "4gent:provider-api-keys:v1";
 ```
 
-## Extension Contract
+Shape:
 
-The extension Settings UI may collect a key temporarily in a password field and
-send it directly to the backend over HTTPS. It should not save the key to
-`chrome.storage.local`, IndexedDB, localStorage, sync storage, or the extension
-bundle.
+```ts
+type ProviderApiKeys = Partial<Record<CloudProvider, string>>;
+```
 
-Until this backend exists, provider key fields in the extension should be shown
-as backend-managed and disabled.
+Example:
+
+```json
+{
+  "openai": "sk-...",
+  "google": "AIza...",
+  "anthropic": "sk-ant-..."
+}
+```
+
+## Guardrails
+
+- Saved keys are not rendered back into password inputs.
+- The UI shows only saved status and a masked suffix.
+- Keys are not saved into chat messages or local history.
+- Keys are not logged by extension code.
+- Chat and title requests send only the active model provider's key.
+- Ollama requests send no provider credential.
+- `chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })`
+  is used so content scripts cannot read extension storage.
+
+## Backend Usage
+
+For each `/api/chat` or `/api/title` request, the extension may include one
+transient credential:
+
+```ts
+credential?: {
+  provider: CloudProvider;
+  apiKey: string;
+  source: "chrome-storage";
+};
+```
+
+The backend uses that key only for the current request. If no transient
+credential is sent, the backend falls back to its environment variable for the
+selected provider.
+
+## Future SaaS Warning
+
+This is not an enterprise security model. A public SaaS version should revisit
+provider key management with user auth, server-side encrypted storage, status
+only responses, and a clear key-management boundary such as KMS or hosted secret
+storage.

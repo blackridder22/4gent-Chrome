@@ -2,7 +2,11 @@
 
 This file is the integration contract between the Chrome side panel UI and the external Next.js backend.
 
-The extension must call only this backend. It must not call OpenAI, Google, Anthropic, Perplexity, MoonshotAI, xAI, or Ollama directly. Provider API keys stay in `apps/api/.env.local`, never in the extension bundle.
+The extension must call only this backend. It must not call OpenAI, Google,
+Anthropic, Perplexity, MoonshotAI, xAI, or Ollama directly. For local-first use,
+provider API keys may be saved in `chrome.storage.local` and sent transiently
+only for the selected model provider. Backend environment keys still work as a
+fallback.
 
 ## Base URL
 
@@ -44,12 +48,16 @@ Example response:
 {
   "defaultModelId": "ollama/qwen2.5:latest",
   "installedOllamaModels": ["qwen2.5:latest", "qwen3:4b"],
+  "ollamaReachable": true,
   "models": [
     {
       "id": "ollama/qwen2.5:latest",
       "label": "qwen2.5:latest",
       "description": "Installed local Ollama model",
       "provider": "ollama",
+      "supportsReasoning": true,
+      "reasoningControl": "toggle",
+      "supportsTools": true,
       "configured": true,
       "installed": true
     },
@@ -67,6 +75,9 @@ Example response:
       "description": "OpenAI general purpose reasoning",
       "provider": "openai",
       "requiresApiKeyEnv": "OPENAI_API_KEY",
+      "supportsReasoning": true,
+      "reasoningControl": "effort",
+      "supportsTools": true,
       "configured": false,
       "installed": true
     }
@@ -77,8 +88,18 @@ Example response:
 UI guidance:
 
 - Use this route to populate the model selector.
-- Show cloud models as disabled or warning-marked when `configured` is `false`.
+- Show cloud models as enabled when `configured` is true or a local provider key
+  exists in `chrome.storage.local`.
+- Show cloud models as disabled when neither backend env nor local key exists.
 - Show Ollama models only when returned by the local Ollama server.
+- If no Ollama models are returned, the backend still includes the configured
+  default Ollama model as disabled, with a description explaining whether Ollama
+  is unreachable or the model is missing.
+- Show reasoning controls when `supportsReasoning` is true. `reasoningControl`
+  is `"effort"` for effort dropdowns, `"toggle"` for on/off thinking, and
+  `"none"` otherwise.
+- Treat missing `supportsTools` as tool support; disable tool badges only when
+  `supportsTools` is explicitly false.
 - The backend allows any model id shaped like `ollama/<model-name>`, but the
   selector should prefer the live `/api/models` response.
 
@@ -114,6 +135,7 @@ chat.sendMessage(
       modelId,
       quickActionId,
       context,
+      credential,
     },
   },
 );
@@ -127,6 +149,23 @@ type ChatRequest = {
   modelId?: ModelId;
   quickActionId?: QuickActionId;
   context?: BrowserContextPayload;
+  memory?: {
+    enabled: boolean;
+    profile: string;
+    preferences: string[];
+    facts: string[];
+    updatedAt: number;
+  };
+  toolPolicy?: {
+    requireApprovalForActions: boolean;
+  };
+  activeTools?: string[];
+  reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+  credential?: {
+    provider: CloudProvider;
+    apiKey: string;
+    source: "chrome-storage";
+  };
 };
 ```
 
@@ -141,7 +180,7 @@ Example request:
       "parts": [{ "type": "text", "text": "Summarize this" }]
     }
   ],
-  "modelId": "ollama/qwen2.5:latest",
+  "modelId": "openai/gpt-5.4",
   "quickActionId": "summarize-text",
   "context": {
     "tab": {
@@ -159,9 +198,65 @@ Example request:
       "strategy": "visible-text",
       "truncated": false
     }
+  },
+  "credential": {
+    "provider": "openai",
+    "apiKey": "sk-...",
+    "source": "chrome-storage"
   }
 }
 ```
+
+The backend runs chat through an AI SDK `ToolLoopAgent`. Read-only tools may run
+automatically. Action tools, such as memory updates, navigation, clipboard, image,
+or video actions, request approval through the AI SDK UI stream before execution.
+When `reasoningEffort` is present for an Ollama model, the backend sends
+`think: true` to Ollama. Ollama does not receive effort intensity values.
+
+When `memory.enabled` is true, the backend injects memory into the system prompt
+as personalization context. Memory is owned by the extension and stored in
+`chrome.storage.local`; the backend does not persist it. The extension compacts
+memory before sending it to keep request size bounded.
+
+## Voice Transcription
+
+```txt
+POST /api/transcribe
+```
+
+Transcribes side-panel microphone audio. The extension records audio with
+`MediaRecorder`, sends base64/data-URL audio to the backend, and inserts the
+returned transcript into the composer. It does not auto-send the chat message.
+
+Request:
+
+```ts
+type TranscriptionRequest = {
+  audio: string;
+  mediaType?: string;
+  credential?: {
+    provider: "openai";
+    apiKey: string;
+    source: "chrome-storage";
+  };
+};
+```
+
+Response:
+
+```json
+{
+  "text": "Transcript text",
+  "language": "en",
+  "durationInSeconds": 12.4
+}
+```
+
+Errors are normalized as `{ "error": "message" }`. Missing OpenAI credentials
+return HTTP 400. Empty transcripts return HTTP 422.
+
+Omit `credential` for Ollama models. For cloud models, send at most one
+credential and only when it matches the selected model provider.
 
 ## Conversation Title
 
@@ -170,7 +265,9 @@ POST /api/title
 ```
 
 Generates a short AI title for local history after a chat response finishes.
-The extension should keep a local fallback title when this request fails.
+The extension should keep a local fallback title when this request fails. For
+Ollama chats, the extension uses the local fallback by default and does not call
+this route.
 
 Request:
 
@@ -179,6 +276,11 @@ type TitleRequest = {
   modelId?: ModelId;
   userText: string;
   assistantText?: string;
+  credential?: {
+    provider: CloudProvider;
+    apiKey: string;
+    source: "chrome-storage";
+  };
 };
 ```
 
@@ -196,27 +298,21 @@ Model ids use a provider prefix:
 ollama/qwen2.5:latest
 openai/gpt-5.5
 openai/gpt-5.4
-openai/gpt-5.4-mini
-google/gemini-3.1-pro
-google/gemini-3-flash
-google/gemini-3.1-flash-lite
+openai/gpt-5.3-codex
+google/gemini-3.1-pro-preview
+google/gemini-3-flash-preview
+google/gemma-4-31b
 anthropic/claude-opus-4-7
-anthropic/claude-sonnet-4-6
-anthropic/claude-haiku-4-5
-perplexity/sonar-deep-research
+anthropic/claude-mythos-20260407
+anthropic/claude-opus-4-6
 perplexity/sonar-reasoning-pro
-perplexity/sonar-reasoning
 perplexity/sonar-pro
 perplexity/sonar
 moonshotai/kimi-k2.6
-moonshotai/kimi-k2.5
-moonshotai/kimi-k2
-moonshotai/kimi-k2-thinking
-xai/grok-4-0709
+moonshotai/kimi-v1.5
+xai/grok-4.3-beta
+xai/grok-4.2
 xai/grok-4
-xai/grok-4-fast-reasoning
-xai/grok-3
-xai/grok-3-mini
 ```
 
 The shared registry is in `packages/shared/src/models.ts`. The UI should import that registry for local type safety, but should prefer `GET /api/models` at runtime because it includes backend configuration state.
@@ -228,7 +324,9 @@ For local no-cost testing:
 ```bash
 DEFAULT_MODEL_ID=ollama/qwen2.5:latest
 OLLAMA_BASE_URL=http://127.0.0.1:11434
-OLLAMA_KEEP_ALIVE=10m
+OLLAMA_KEEP_ALIVE=2m
+OLLAMA_MAX_AGENT_STEPS=3
+CLOUD_MAX_AGENT_STEPS=6
 ```
 
 For cloud providers:
@@ -240,6 +338,7 @@ ANTHROPIC_API_KEY=
 PERPLEXITY_API_KEY=
 MOONSHOT_API_KEY=
 XAI_API_KEY=
+TRANSCRIPTION_MODEL=openai/gpt-4o-mini-transcribe
 ```
 
 CORS:

@@ -8,7 +8,13 @@ export default defineConfig({
     name: "4gent",
     description: "AI side panel for Chrome with page context.",
     version: "0.0.1",
-    permissions: ["sidePanel", "activeTab", "storage", "scripting", "tabs"],
+    permissions: [
+      "sidePanel",
+      "activeTab",
+      "storage",
+      "scripting",
+      "tabs",
+    ],
     host_permissions: [
       "http://localhost:3000/*",
       "http://localhost:3001/*",

@@ -1,12 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  defaultModelId,
+  getReasoningCapability,
   isModelId,
+  isOllamaModelId,
   models,
+  type CloudProvider,
   type ModelId,
   type ModelOption,
   type ModelProvider,
+  type ProviderApiKeys,
 } from "@4gent/shared";
+import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorInput,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorTrigger,
+} from "@/components/ai-elements/model-selector";
+import { Badge } from "@/components/ui/badge";
 import { modelsEndpoint } from "@/lib/api";
+import { getProviderKeys, PROVIDER_KEYS_STORAGE_KEY } from "@/lib/provider-keys";
 
 type BackendModelOption = ModelOption & {
   configured?: boolean;
@@ -15,6 +32,7 @@ type BackendModelOption = ModelOption & {
 
 type ModelsResponse = {
   defaultModelId?: string;
+  ollamaReachable?: boolean;
   models?: Array<BackendModelOption & { id: string }>;
 };
 
@@ -57,13 +75,34 @@ export function ModelSelect({
   onValueChange: (value: ModelId) => void;
   apiUrl: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [runtimeModels, setRuntimeModels] = useState<BackendModelOption[]>(models);
+  const [localProviderKeys, setLocalProviderKeys] = useState<ProviderApiKeys>({});
   const [modelsStatus, setModelsStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
 
   useEffect(() => {
+    void getProviderKeys().then(setLocalProviderKeys);
+
+    const handleStorageChange = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) => {
+      if (areaName !== "local" || !changes[PROVIDER_KEYS_STORAGE_KEY]) {
+        return;
+      }
+
+      void getProviderKeys().then(setLocalProviderKeys);
+    };
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 5000);
 
     setModelsStatus("loading");
     fetch(`${modelsEndpoint(apiUrl)}?t=${Date.now()}`, {
@@ -82,7 +121,11 @@ export function ModelSelect({
           isModelId(model.id),
         ) as BackendModelOption[];
 
-        setRuntimeModels(backendModels.length ? backendModels : models);
+        setRuntimeModels(
+          backendModels.length
+            ? backendModels
+            : getBundledModelFallback(body.ollamaReachable),
+        );
         setModelsStatus("ready");
       })
       .catch((error: unknown) => {
@@ -90,95 +133,164 @@ export function ModelSelect({
           return;
         }
 
-        setRuntimeModels(models);
+        setRuntimeModels(getBundledModelFallback(false));
         setModelsStatus("error");
       });
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [apiUrl]);
 
   const enabledModels = useMemo(
-    () => runtimeModels.filter((model) => isModelEnabled(model)),
-    [runtimeModels],
+    () => runtimeModels.filter((model) => isModelEnabled(model, localProviderKeys)),
+    [localProviderKeys, runtimeModels],
   );
   const selectedModel = runtimeModels.find((model) => model.id === value);
   const displayModel = selectedModel ?? enabledModels[0];
-  const selectValue = selectedModel?.id ?? enabledModels[0]?.id ?? "";
 
   useEffect(() => {
     if (modelsStatus !== "ready" || runtimeModels.length === 0) {
       return;
     }
 
-    if ((!selectedModel || !isModelEnabled(selectedModel)) && enabledModels[0]) {
+    if (
+      (!selectedModel || !isModelEnabled(selectedModel, localProviderKeys)) &&
+      enabledModels[0]
+    ) {
       onValueChange(enabledModels[0].id);
     }
-  }, [enabledModels, modelsStatus, onValueChange, runtimeModels.length, selectedModel]);
+  }, [
+    enabledModels,
+    localProviderKeys,
+    modelsStatus,
+    onValueChange,
+    runtimeModels.length,
+    selectedModel,
+  ]);
 
   return (
-    <label
-      className="model-select-trigger flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input bg-background px-2 text-xs outline-none focus-within:ring-2 focus-within:ring-ring/50"
-      title={displayModel?.label ?? "Select a model"}
-    >
-      {displayModel ? (
-        <img
-          src={providerLogo[displayModel.provider]}
-          alt=""
-          className="size-3.5 shrink-0"
-        />
-      ) : null}
-      <select
-        value={selectValue}
-        onChange={(event) => onValueChange(event.target.value as ModelId)}
-        className="min-w-0 flex-1 appearance-none bg-transparent text-xs outline-none"
-        aria-label="Select model"
-      >
-        {modelsStatus === "loading" && enabledModels.length === 0 ? (
-          <option value="">Loading models</option>
-        ) : null}
-        {providerOrder.map((provider) => {
-          const providerModels = runtimeModels.filter(
-            (model) => model.provider === provider,
-          );
+    <ModelSelector open={open} onOpenChange={setOpen}>
+      <ModelSelectorTrigger asChild>
+        <button
+          type="button"
+          className="model-select-trigger flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          title={displayModel?.label ?? "Select a model"}
+          aria-label="Select model"
+        >
+          {displayModel ? (
+            <img
+              src={providerLogo[displayModel.provider]}
+              alt=""
+              className="size-3.5 shrink-0"
+            />
+          ) : null}
+          <span className="min-w-0 flex-1 truncate text-left">
+            {displayModel?.label ??
+              (modelsStatus === "loading" ? "Loading models" : "Select model")}
+          </span>
+          <span className="shrink-0 text-muted-foreground">⌄</span>
+          {modelsStatus === "error" ? (
+            <span className="sr-only">Using bundled model list.</span>
+          ) : null}
+        </button>
+      </ModelSelectorTrigger>
+      <ModelSelectorContent className="max-w-[calc(100%-1.5rem)] sm:max-w-sm">
+        <ModelSelectorInput placeholder="Search models..." />
+        <ModelSelectorList>
+          <ModelSelectorEmpty>No models found.</ModelSelectorEmpty>
+          {providerOrder.map((provider) => {
+            const providerModels = runtimeModels.filter(
+              (model) => model.provider === provider,
+            );
 
-          if (providerModels.length === 0) {
-            return null;
-          }
+            if (providerModels.length === 0) {
+              return null;
+            }
 
-          return (
-            <optgroup key={provider} label={providerLabels[provider]}>
-              {providerModels.map((model) => {
-                const disabledReason = getDisabledReason(model);
+            return (
+              <ModelSelectorGroup key={provider} heading={providerLabels[provider]}>
+                {providerModels.map((model) => {
+                  const disabledReason = getDisabledReason(model, localProviderKeys);
+                  const reasoningBadge = getReasoningBadge(model);
 
-                return (
-                  <option
-                    key={model.id}
-                    value={model.id}
-                    disabled={Boolean(disabledReason)}
-                  >
-                    {disabledReason ? `${model.label} - ${disabledReason}` : model.label}
-                  </option>
-                );
-              })}
-            </optgroup>
-          );
-        })}
-      </select>
-      <span className="pointer-events-none shrink-0 text-muted-foreground">⌄</span>
-      {modelsStatus === "error" ? (
-        <span className="sr-only">Using bundled model list.</span>
-      ) : null}
-    </label>
+                  return (
+                    <ModelSelectorItem
+                      key={model.id}
+                      value={`${providerLabels[provider]} ${model.label} ${model.id}`}
+                      disabled={Boolean(disabledReason)}
+                      onSelect={() => {
+                        if (disabledReason) {
+                          return;
+                        }
+
+                        onValueChange(model.id);
+                        setOpen(false);
+                      }}
+                    >
+                      <img
+                        src={providerLogo[model.provider]}
+                        alt=""
+                        className="size-4 shrink-0"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm">{model.label}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {disabledReason ?? model.description}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                        {reasoningBadge ? (
+                          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                            {reasoningBadge}
+                          </Badge>
+                        ) : null}
+                        {model.supportsTools !== false ? (
+                          <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                            Tools
+                          </Badge>
+                        ) : null}
+                      </span>
+                    </ModelSelectorItem>
+                  );
+                })}
+              </ModelSelectorGroup>
+            );
+          })}
+        </ModelSelectorList>
+      </ModelSelectorContent>
+    </ModelSelector>
   );
 }
 
-function isModelEnabled(model: BackendModelOption) {
-  return model.configured !== false && model.installed !== false;
+function isModelEnabled(model: BackendModelOption, localProviderKeys: ProviderApiKeys) {
+  if (model.provider === "ollama") {
+    return model.installed !== false;
+  }
+
+  return (
+    model.installed !== false &&
+    (model.configured !== false ||
+      Boolean(localProviderKeys[model.provider as CloudProvider]))
+  );
 }
 
-function getDisabledReason(model: BackendModelOption) {
-  if (model.configured === false) {
-    return `Missing ${model.requiresApiKeyEnv ?? "API key"}`;
+function getDisabledReason(
+  model: BackendModelOption,
+  localProviderKeys: ProviderApiKeys,
+) {
+  if (model.provider === "ollama") {
+    return model.installed === false
+      ? "Ollama not reachable or model not installed"
+      : undefined;
+  }
+
+  if (
+    model.configured === false &&
+    !localProviderKeys[model.provider as CloudProvider]
+  ) {
+    return "Missing API key";
   }
 
   if (model.installed === false) {
@@ -186,4 +298,33 @@ function getDisabledReason(model: BackendModelOption) {
   }
 
   return undefined;
+}
+
+function getBundledModelFallback(ollamaReachable?: boolean): BackendModelOption[] {
+  return [
+    {
+      id: defaultModelId,
+      label: defaultModelId.replace(/^ollama\//, ""),
+      description: ollamaReachable
+        ? "Ollama model is not installed"
+        : "Ollama is not reachable from the backend",
+      provider: "ollama",
+      installed: false,
+      configured: true,
+      supportsReasoning: true,
+      reasoningControl: "toggle",
+      supportsTools: true,
+    },
+    ...models.filter((model) => !isOllamaModelId(model.id)),
+  ];
+}
+
+function getReasoningBadge(model: BackendModelOption) {
+  const control = model.reasoningControl ?? getReasoningCapability(model.id).kind;
+
+  if (model.supportsReasoning === false || control === "none") {
+    return undefined;
+  }
+
+  return control === "toggle" ? "Thinking" : "Reasoning";
 }

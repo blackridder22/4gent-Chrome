@@ -1,5 +1,7 @@
 import {
   defaultModelId,
+  getReasoningCapability,
+  isOllamaReasoningModelName,
   isOllamaModelId,
   models,
   type ModelOption,
@@ -19,6 +21,11 @@ type OllamaTagsResponse = {
   models?: OllamaTag[];
 };
 
+type OllamaDiscoveryResult = {
+  models: string[];
+  reachable: boolean;
+};
+
 function isConfigured(requiresApiKeyEnv?: string) {
   return requiresApiKeyEnv ? Boolean(process.env[requiresApiKeyEnv]) : true;
 }
@@ -28,15 +35,32 @@ function envOrDefault(value: string | undefined, fallback: string) {
 }
 
 function toOllamaModelOption(modelName: string): ModelOption {
+  const looksReasoningCapable = isOllamaReasoningModelName(modelName);
+
   return {
     id: `ollama/${modelName}` as OllamaModelId,
     label: modelName,
-    description: "Installed local Ollama model",
+    description: looksReasoningCapable
+      ? "Installed local Ollama thinking model"
+      : "Installed local Ollama model",
     provider: "ollama",
+    supportsReasoning: true,
+    reasoningControl: "toggle",
   };
 }
 
-async function getInstalledOllamaModels() {
+function withCapabilityMetadata(model: ModelOption): ModelOption {
+  const capability = getReasoningCapability(model.id);
+
+  return {
+    ...model,
+    supportsReasoning: capability.kind !== "none",
+    reasoningControl: capability.kind,
+    supportsTools: model.supportsTools !== false,
+  };
+}
+
+async function getInstalledOllamaModels(): Promise<OllamaDiscoveryResult> {
   const baseURL = envOrDefault(
     process.env.OLLAMA_BASE_URL,
     "http://127.0.0.1:11434",
@@ -49,21 +73,24 @@ async function getInstalledOllamaModels() {
     });
 
     if (!response.ok) {
-      return [];
+      return { models: [], reachable: false };
     }
 
     const body = (await response.json()) as OllamaTagsResponse;
 
-    return Array.from(
-      new Set(
-        (body.models ?? [])
-          .map((model) => model.model ?? model.name)
-          .filter((model): model is string => Boolean(model))
-          .sort((a, b) => a.localeCompare(b)),
+    return {
+      models: Array.from(
+        new Set(
+          (body.models ?? [])
+            .map((model) => model.model ?? model.name)
+            .filter((model): model is string => Boolean(model))
+            .sort((a, b) => a.localeCompare(b)),
+        ),
       ),
-    );
+      reachable: true,
+    };
   } catch {
-    return [];
+    return { models: [], reachable: false };
   }
 }
 
@@ -72,15 +99,40 @@ export function OPTIONS(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const installedOllamaModels = await getInstalledOllamaModels();
-  const ollamaOptions = installedOllamaModels.map(toOllamaModelOption);
-  const cloudOptions = models.filter((model) => !isOllamaModelId(model.id));
-  const modelOptions = [...ollamaOptions, ...cloudOptions];
+  const ollamaDiscovery = await getInstalledOllamaModels();
+  const installedOllamaModels = ollamaDiscovery.models;
+  const configuredDefaultModelId = envOrDefault(
+    process.env.DEFAULT_MODEL_ID,
+    defaultModelId,
+  );
+  const ollamaOptions = installedOllamaModels
+    .map(toOllamaModelOption)
+    .map(withCapabilityMetadata);
+  const fallbackOllamaOptions =
+    ollamaOptions.length === 0 && isOllamaModelId(configuredDefaultModelId as any)
+      ? [
+          withCapabilityMetadata({
+            id: configuredDefaultModelId as OllamaModelId,
+            label: configuredDefaultModelId.replace(/^ollama\//, ""),
+            description: ollamaDiscovery.reachable
+              ? "Ollama model is not installed"
+              : "Ollama is not reachable from the backend",
+            provider: "ollama",
+            supportsReasoning: true,
+            reasoningControl: "toggle",
+          }),
+        ]
+      : [];
+  const cloudOptions = models
+    .filter((model) => !isOllamaModelId(model.id))
+    .map(withCapabilityMetadata);
+  const modelOptions = [...ollamaOptions, ...fallbackOllamaOptions, ...cloudOptions];
 
   return Response.json(
     {
-      defaultModelId: envOrDefault(process.env.DEFAULT_MODEL_ID, defaultModelId),
+      defaultModelId: configuredDefaultModelId,
       installedOllamaModels,
+      ollamaReachable: ollamaDiscovery.reachable,
       models: modelOptions.map((model) => ({
         ...model,
         configured: isConfigured(model.requiresApiKeyEnv),

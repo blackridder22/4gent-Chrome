@@ -7,6 +7,7 @@ Monorepo for the 4gent Chrome side panel extension and its external AI backend.
 The backend is a Next.js API app in `apps/api`. It exposes:
 
 - `POST /api/chat` for AI SDK UI message streaming.
+- `POST /api/transcribe` for voice input transcription.
 - `OPTIONS /api/chat` for extension-friendly CORS preflight.
 - `GET /api/models` for the backend-approved provider/model registry.
 - `GET /api/health` for smoke checks.
@@ -34,6 +35,7 @@ ANTHROPIC_API_KEY=
 PERPLEXITY_API_KEY=
 MOONSHOT_API_KEY=
 XAI_API_KEY=
+TRANSCRIPTION_MODEL=openai/gpt-4o-mini-transcribe
 ```
 
 For no-cost local testing, run Ollama and pull the default model:
@@ -44,6 +46,7 @@ ollama pull qwen2.5
 ```
 
 Cloud models are available by setting `DEFAULT_MODEL_ID` or the UI model selector to an approved non-Ollama model and providing that provider's API key.
+Voice transcription uses OpenAI by default and can use the OpenAI key saved in extension settings or `OPENAI_API_KEY` on the backend.
 
 The full UI/backend request contract is documented in `docs/BACKEND_API_CONTRACT.md`.
 
@@ -68,6 +71,17 @@ The side panel should call `POST /api/chat` with AI SDK `messages` plus optional
   ],
   "modelId": "ollama/qwen2.5:latest",
   "quickActionId": "summarize-text",
+  "memory": {
+    "enabled": true,
+    "profile": "Prefer concise technical answers.",
+    "preferences": ["Use TypeScript examples"],
+    "facts": ["I am building AgentChrome4"],
+    "updatedAt": 1766600000000
+  },
+  "toolPolicy": {
+    "requireApprovalForActions": true
+  },
+  "activeTools": ["getCurrentBrowserContext", "readMemory"],
   "context": {
     "tab": {
       "title": "Page title",

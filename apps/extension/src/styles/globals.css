@@ -168,7 +168,7 @@ input {
 
 .composer-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0.5rem;
 }
@@ -177,7 +177,7 @@ input {
   min-height: clamp(5rem, 18vh, 6.5rem);
 }
 
-.model-select-trigger {
+.composer-toolbar .model-select-trigger {
   max-width: 12rem;
 }
 
@@ -191,7 +191,7 @@ input {
     padding-inline: 0;
   }
 
-  .model-select-trigger {
+  .composer-toolbar .model-select-trigger {
     max-width: 10.5rem;
   }
 }
@@ -206,7 +206,7 @@ input {
     justify-content: space-between;
   }
 
-  .model-select-trigger {
+  .composer-toolbar .model-select-trigger {
     max-width: none;
   }
 

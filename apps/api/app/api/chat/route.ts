@@ -1,11 +1,12 @@
 import { chatRequestSchema } from "@4gent/shared";
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
-import { buildSystemPrompt } from "@/ai/system-prompt";
-import { resolveChatModel } from "@/ai/models";
+import { createAgentUIStreamResponse } from "ai";
+import { createAssistantAgent } from "@/ai/assistant-agent";
+import { ModelCredentialError } from "@/ai/models";
 import { corsHeaders, optionsResponse } from "@/http/cors";
 import { jsonError } from "@/http/errors";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export function OPTIONS(request: Request) {
   return optionsResponse(request);
@@ -19,22 +20,41 @@ export async function POST(request: Request) {
     return jsonError(request, 400, "Invalid chat request.");
   }
 
-  const { messages, modelId, context, quickActionId } = parsed.data;
-  const resolved = resolveChatModel(modelId);
+  const {
+    messages,
+    modelId,
+    context,
+    quickActionId,
+    credential,
+    memory,
+    toolPolicy,
+    activeTools,
+    reasoningEffort,
+  } = parsed.data;
 
   try {
-    const result = streamText({
-      model: resolved.model,
-      system: buildSystemPrompt({ context, quickActionId }),
-      messages: await convertToModelMessages(
-        messages as Array<Omit<UIMessage, "id">>,
-      ),
+    const agent = createAssistantAgent({
+      modelId,
+      credential,
+      context,
+      memory,
+      quickActionId,
+      toolPolicy,
+      activeTools,
+      reasoningEffort,
     });
 
-    return result.toUIMessageStreamResponse({
+    return createAgentUIStreamResponse({
+      agent,
+      uiMessages: messages,
       headers: corsHeaders(request),
+      sendReasoning: true,
     });
   } catch (error) {
+    if (error instanceof ModelCredentialError) {
+      return jsonError(request, 400, error.message);
+    }
+
     console.error("Chat route failed", error);
     return jsonError(request, 500, "Unable to start chat stream.");
   }

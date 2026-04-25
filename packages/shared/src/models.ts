@@ -1,33 +1,39 @@
 import { z } from "zod";
+import type { ReasoningControlKind } from "./reasoning";
 
 export const cloudModelIds = [
   "openai/gpt-5.5",
   "openai/gpt-5.4",
-  "openai/gpt-5.4-mini",
-  "google/gemini-3.1-pro",
-  "google/gemini-3-flash",
-  "google/gemini-3.1-flash-lite",
+  "openai/gpt-5.3-codex",
+  "google/gemini-3.1-pro-preview",
+  "google/gemini-3-flash-preview",
+  "google/gemma-4-31b",
   "anthropic/claude-opus-4-7",
-  "anthropic/claude-sonnet-4-6",
-  "anthropic/claude-haiku-4-5",
-  "perplexity/sonar-deep-research",
+  "anthropic/claude-mythos-20260407",
+  "anthropic/claude-opus-4-6",
   "perplexity/sonar-reasoning-pro",
-  "perplexity/sonar-reasoning",
   "perplexity/sonar-pro",
   "perplexity/sonar",
   "moonshotai/kimi-k2.6",
-  "moonshotai/kimi-k2.5",
-  "moonshotai/kimi-k2",
-  "moonshotai/kimi-k2-thinking",
-  "xai/grok-4-0709",
+  "moonshotai/kimi-v1.5",
+  "xai/grok-4.3-beta",
+  "xai/grok-4.2",
   "xai/grok-4",
-  "xai/grok-4-fast-reasoning",
-  "xai/grok-3",
-  "xai/grok-3-mini",
 ] as const;
 
 export const cloudModelIdPattern =
   /^(openai|google|anthropic|perplexity|moonshotai|xai)\/[A-Za-z0-9._:/-]+$/;
+
+export const cloudProviders = [
+  "openai",
+  "google",
+  "anthropic",
+  "perplexity",
+  "moonshotai",
+  "xai",
+] as const;
+
+export const cloudProviderSchema = z.enum(cloudProviders);
 
 export const ollamaModelIdSchema = z
   .string()
@@ -39,19 +45,13 @@ export const cloudModelIdSchema = z
 export const modelIdSchema = z.union([cloudModelIdSchema, ollamaModelIdSchema]);
 
 export type OllamaModelId = `ollama/${string}`;
+export type CloudProvider = (typeof cloudProviders)[number];
 export type CloudModelId =
   | (typeof cloudModelIds)[number]
   | `${Exclude<ModelProvider, "ollama">}/${string}`;
 export type ModelId = CloudModelId | OllamaModelId;
 
-export type ModelProvider =
-  | "ollama"
-  | "openai"
-  | "google"
-  | "anthropic"
-  | "perplexity"
-  | "moonshotai"
-  | "xai";
+export type ModelProvider = "ollama" | CloudProvider;
 
 export type ModelOption = {
   id: ModelId;
@@ -59,6 +59,9 @@ export type ModelOption = {
   description: string;
   provider: ModelProvider;
   requiresApiKeyEnv?: string;
+  supportsReasoning?: boolean;
+  reasoningControl?: ReasoningControlKind;
+  supportsTools?: boolean;
 };
 
 export const defaultModelId: ModelId = "ollama/qwen2.5:latest";
@@ -79,30 +82,30 @@ export const models: ModelOption[] = [
     requiresApiKeyEnv: "OPENAI_API_KEY",
   },
   {
-    id: "openai/gpt-5.4-mini",
-    label: "GPT-5.4 Mini",
-    description: "OpenAI smaller fast model",
+    id: "openai/gpt-5.3-codex",
+    label: "GPT-5.3-Codex",
+    description: "OpenAI coding-optimized model",
     provider: "openai",
     requiresApiKeyEnv: "OPENAI_API_KEY",
   },
   {
-    id: "google/gemini-3.1-pro",
-    label: "Gemini 3.1 Pro",
-    description: "Google flagship model",
+    id: "google/gemini-3.1-pro-preview",
+    label: "Gemini 3.1 Pro Preview",
+    description: "Google flagship Gemini preview model",
     provider: "google",
     requiresApiKeyEnv: "GOOGLE_GENERATIVE_AI_API_KEY",
   },
   {
-    id: "google/gemini-3-flash",
-    label: "Gemini 3 Flash",
-    description: "Fast Google model",
+    id: "google/gemini-3-flash-preview",
+    label: "Gemini 3 Flash Preview",
+    description: "Fast Google Gemini preview model",
     provider: "google",
     requiresApiKeyEnv: "GOOGLE_GENERATIVE_AI_API_KEY",
   },
   {
-    id: "google/gemini-3.1-flash-lite",
-    label: "Gemini 3.1 Flash Lite",
-    description: "Lightweight Google model",
+    id: "google/gemma-4-31b",
+    label: "Gemma 4 (31B)",
+    description: "Google Gemma open model",
     provider: "google",
     requiresApiKeyEnv: "GOOGLE_GENERATIVE_AI_API_KEY",
   },
@@ -114,23 +117,23 @@ export const models: ModelOption[] = [
     requiresApiKeyEnv: "ANTHROPIC_API_KEY",
   },
   {
-    id: "anthropic/claude-sonnet-4-6",
-    label: "Claude Sonnet 4.6",
-    description: "Anthropic balanced reasoning and writing model",
+    id: "anthropic/claude-mythos-20260407",
+    label: "Claude Mythos Preview",
+    description: "Anthropic Claude preview model",
     provider: "anthropic",
     requiresApiKeyEnv: "ANTHROPIC_API_KEY",
   },
   {
-    id: "anthropic/claude-haiku-4-5",
-    label: "Claude Haiku 4.5",
-    description: "Fast Anthropic model",
+    id: "anthropic/claude-opus-4-6",
+    label: "Claude Opus 4.6",
+    description: "Anthropic Claude Opus model",
     provider: "anthropic",
     requiresApiKeyEnv: "ANTHROPIC_API_KEY",
   },
   {
-    id: "perplexity/sonar-deep-research",
-    label: "Sonar Deep Research",
-    description: "Perplexity deep research model",
+    id: "perplexity/sonar-pro",
+    label: "Sonar Pro",
+    description: "Perplexity web-grounded model",
     provider: "perplexity",
     requiresApiKeyEnv: "PERPLEXITY_API_KEY",
   },
@@ -138,20 +141,6 @@ export const models: ModelOption[] = [
     id: "perplexity/sonar-reasoning-pro",
     label: "Sonar Reasoning Pro",
     description: "Perplexity reasoning model",
-    provider: "perplexity",
-    requiresApiKeyEnv: "PERPLEXITY_API_KEY",
-  },
-  {
-    id: "perplexity/sonar-reasoning",
-    label: "Sonar Reasoning",
-    description: "Perplexity reasoning model",
-    provider: "perplexity",
-    requiresApiKeyEnv: "PERPLEXITY_API_KEY",
-  },
-  {
-    id: "perplexity/sonar-pro",
-    label: "Sonar Pro",
-    description: "Perplexity web-grounded model",
     provider: "perplexity",
     requiresApiKeyEnv: "PERPLEXITY_API_KEY",
   },
@@ -170,51 +159,30 @@ export const models: ModelOption[] = [
     requiresApiKeyEnv: "MOONSHOT_API_KEY",
   },
   {
-    id: "moonshotai/kimi-k2.5",
-    label: "Kimi K2.5",
-    description: "Moonshot AI Kimi general model",
-    provider: "moonshotai",
-    requiresApiKeyEnv: "MOONSHOT_API_KEY",
-  },
-  {
-    id: "moonshotai/kimi-k2",
-    label: "Kimi K2",
+    id: "moonshotai/kimi-v1.5",
+    label: "Kimi 1.5",
     description: "Moonshot AI Kimi model",
     provider: "moonshotai",
     requiresApiKeyEnv: "MOONSHOT_API_KEY",
   },
   {
-    id: "moonshotai/kimi-k2-thinking",
-    label: "Kimi K2 Thinking",
-    description: "Moonshot AI Kimi reasoning model",
-    provider: "moonshotai",
-    requiresApiKeyEnv: "MOONSHOT_API_KEY",
+    id: "xai/grok-4.3-beta",
+    label: "Grok 4.3 Beta",
+    description: "xAI Grok beta model",
+    provider: "xai",
+    requiresApiKeyEnv: "XAI_API_KEY",
   },
   {
-    id: "xai/grok-4-0709",
-    label: "Grok 4 0709",
+    id: "xai/grok-4.2",
+    label: "Grok 4.2",
     description: "xAI Grok model",
     provider: "xai",
     requiresApiKeyEnv: "XAI_API_KEY",
   },
   {
-    id: "xai/grok-4-fast-reasoning",
-    label: "Grok 4 Fast Reasoning",
-    description: "xAI fast reasoning model",
-    provider: "xai",
-    requiresApiKeyEnv: "XAI_API_KEY",
-  },
-  {
-    id: "xai/grok-3",
-    label: "Grok 3",
+    id: "xai/grok-4",
+    label: "Grok 4",
     description: "xAI Grok model",
-    provider: "xai",
-    requiresApiKeyEnv: "XAI_API_KEY",
-  },
-  {
-    id: "xai/grok-3-mini",
-    label: "Grok 3 Mini",
-    description: "xAI smaller Grok model",
     provider: "xai",
     requiresApiKeyEnv: "XAI_API_KEY",
   },
@@ -230,6 +198,10 @@ export function isCloudModelId(value: ModelId): value is CloudModelId {
 
 export function isOllamaModelId(value: ModelId): value is OllamaModelId {
   return value.startsWith("ollama/");
+}
+
+export function isCloudProvider(value: unknown): value is CloudProvider {
+  return cloudProviderSchema.safeParse(value).success;
 }
 
 export function getModelProvider(modelId: ModelId): ModelProvider {

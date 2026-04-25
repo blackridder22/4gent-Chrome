@@ -61,7 +61,11 @@ export function AssistantShell() {
       </header>
 
       {hasMessages ? (
-        <ChatThread messages={chat.messages} />
+        <ChatThread
+          messages={chat.messages}
+          status={chat.status}
+          onToolApproval={chat.approveToolCall}
+        />
       ) : (
         <WelcomeScreen onSelectPrompt={(prompt) => chat.setInput(prompt)} />
       )}
@@ -70,6 +74,11 @@ export function AssistantShell() {
         {chatErrorMessage ? (
           <div className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {chatErrorMessage}
+          </div>
+        ) : null}
+        {chat.transcriptionError ? (
+          <div className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {compactChatError(chat.transcriptionError)}
           </div>
         ) : null}
         <ContextChips
@@ -87,10 +96,17 @@ export function AssistantShell() {
           status={chat.status}
           modelId={chat.modelId}
           onModelChange={chat.setModelId}
+          reasoningEffort={chat.reasoningEffort}
+          onReasoningEffortChange={chat.setReasoningEffort}
           apiUrl={chat.apiUrl}
           files={chat.files}
           onAttachFiles={(files) => void chat.addFiles(files)}
           onRemoveFile={chat.removeFile}
+          transcriptionStatus={chat.transcriptionStatus}
+          onRecordingChange={chat.setRecordingState}
+          onRecordingError={chat.setTranscriptionFailure}
+          onTranscribe={(audio) => void chat.transcribeAudio(audio)}
+          toolsEnabled={chat.toolSettings.mode !== "off"}
         />
       </section>
 
@@ -108,8 +124,16 @@ export function AssistantShell() {
             sessions={chat.sessions}
             currentThreadId={chat.currentThreadId}
             contextPreference={pageContext.preference}
+            modelId={chat.modelId}
+            reasoningEffort={chat.reasoningEffort}
+            memory={chat.memory}
+            toolSettings={chat.toolSettings}
             onApiUrlChange={chat.setApiUrl}
             onContextPreferenceChange={pageContext.setPreference}
+            onModelChange={chat.setModelId}
+            onReasoningEffortChange={chat.setReasoningEffort}
+            onMemoryChange={chat.setMemory}
+            onToolSettingsChange={(settings) => void chat.setToolSettings(settings)}
             onClose={() => setDrawer(null)}
             onLoadSession={(sessionId) => {
               chat.loadSession(sessionId);

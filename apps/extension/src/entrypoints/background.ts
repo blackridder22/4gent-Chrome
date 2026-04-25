@@ -11,9 +11,14 @@ import type {
   RuntimeRequest,
   RuntimeResponse,
 } from "@/lib/chrome-messaging";
+import { setProviderKeyStorageAccessLevel } from "@/lib/provider-keys";
 
 export default defineBackground(() => {
+  void setProviderKeyStorageAccessLevel();
+
   chrome.runtime.onInstalled.addListener(() => {
+    void setProviderKeyStorageAccessLevel();
+
     chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {
       // Older Chrome builds may not support this helper. The side panel can
       // still be opened from the extension menu.

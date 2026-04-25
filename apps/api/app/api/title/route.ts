@@ -1,17 +1,10 @@
-import { z } from "zod";
 import { generateText } from "ai";
-import { modelIdSchema } from "@4gent/shared";
-import { resolveChatModel } from "@/ai/models";
+import { titleRequestSchema } from "@4gent/shared";
+import { ModelCredentialError, resolveChatModel } from "@/ai/models";
 import { corsHeaders, optionsResponse } from "@/http/cors";
 import { jsonError } from "@/http/errors";
 
 export const runtime = "nodejs";
-
-const titleRequestSchema = z.object({
-  modelId: modelIdSchema.optional(),
-  userText: z.string().min(1).max(1200),
-  assistantText: z.string().max(1600).optional(),
-});
 
 export function OPTIONS(request: Request) {
   return optionsResponse(request);
@@ -25,10 +18,10 @@ export async function POST(request: Request) {
     return jsonError(request, 400, "Invalid title request.");
   }
 
-  const { modelId, userText, assistantText } = parsed.data;
-  const resolved = resolveChatModel(modelId);
+  const { modelId, userText, assistantText, credential } = parsed.data;
 
   try {
+    const resolved = resolveChatModel(modelId, { credential });
     const result = await generateText({
       model: resolved.model,
       system:
@@ -48,6 +41,10 @@ export async function POST(request: Request) {
       { headers: corsHeaders(request) },
     );
   } catch (error) {
+    if (error instanceof ModelCredentialError) {
+      return jsonError(request, 400, error.message);
+    }
+
     console.error("Title route failed", error);
     return jsonError(request, 500, "Unable to generate conversation title.");
   }

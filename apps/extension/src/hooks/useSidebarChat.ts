@@ -1,19 +1,60 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
 import {
+  DefaultChatTransport,
+  getToolName,
+  isToolUIPart,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  type FileUIPart,
+  type UIMessage,
+} from "ai";
+import {
+  defaultToolSettings,
+  getDefaultReasoningEffort,
+  getReasoningEffortsForModel,
   defaultModelId,
+  defaultToolPolicy,
   isModelId,
+  isOllamaModelId,
   type BrowserContextPayload,
+  type ChatRequest,
   type ModelId,
+  type PersonalizationMemory,
   type QuickActionId,
+  type ReasoningEffort,
+  type ToolSettings,
+  type TranscriptionResponse,
 } from "@4gent/shared";
-import { chatEndpoint, defaultApiUrl, titleEndpoint } from "@/lib/api";
+import {
+  chatEndpoint,
+  defaultApiUrl,
+  titleEndpoint,
+  transcriptionEndpoint,
+} from "@/lib/api";
+import {
+  applyMemoryProposal,
+  compactMemoryForRequest,
+  getMemorySettings,
+  MEMORY_STORAGE_KEY,
+} from "@/lib/memory";
+import {
+  sanitizeMessagesForStorage,
+  sanitizeSessionForStorage,
+  sanitizeSessionsForStorage,
+} from "@/lib/message-storage";
+import { getProviderCredentialForModel, getProviderKey } from "@/lib/provider-keys";
+import {
+  getActiveToolsForRequest,
+  getToolSettings,
+  saveToolSettings,
+  TOOL_SETTINGS_STORAGE_KEY,
+} from "@/lib/tools";
 
 const STORAGE_KEYS = {
   messages: "4gent:messages",
   modelId: "4gent:model-id:v2",
   legacyModelId: "4gent:model-id",
+  reasoningEffort: "4gent:reasoning-effort:v1",
   apiUrl: "4gent:api-url",
   sessions: "4gent:sessions",
   currentThreadId: "4gent:current-thread-id",
@@ -26,14 +67,31 @@ export type ChatSession = {
   messages: UIMessage[];
 };
 
+type ChatRequestMetadata = Omit<ChatRequest, "messages">;
+type LocalFilePart = FileUIPart & {
+  textContent?: string;
+};
+
 export function useSidebarChat(context?: BrowserContextPayload) {
   const [input, setInput] = useState("");
   const [modelId, setModelId] = useState<ModelId>(defaultModelId);
+  const [reasoningEffort, setReasoningEffortState] = useState<
+    ReasoningEffort | undefined
+  >(() => getDefaultReasoningEffort(defaultModelId));
   const [apiUrl, setApiUrlState] = useState(defaultApiUrl);
   const [quickActionId, setQuickActionId] = useState<QuickActionId>();
-  const [files, setFiles] = useState<FileUIPart[]>([]);
+  const [files, setFiles] = useState<LocalFilePart[]>([]);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [currentThreadId, setCurrentThreadId] = useState<string>(() => createId());
+  const [memory, setMemory] = useState<PersonalizationMemory>();
+  const [toolSettings, setToolSettingsState] =
+    useState<ToolSettings>(defaultToolSettings);
+  const [transcriptionStatus, setTranscriptionStatus] = useState<
+    "idle" | "recording" | "transcribing" | "error"
+  >("idle");
+  const [transcriptionError, setTranscriptionError] = useState<string>();
+  const appliedMemoryToolCallIds = useRef<Set<string>>(new Set());
+  const lastChatRequestBodyRef = useRef<ChatRequestMetadata | undefined>(undefined);
 
   const transport = useMemo(
     () =>
@@ -46,18 +104,24 @@ export function useSidebarChat(context?: BrowserContextPayload) {
 
   const chat = useChat({
     transport,
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: ({ messages }) => {
-      void chrome.storage.local.set({ [STORAGE_KEYS.messages]: messages });
+      void chrome.storage.local.set({
+        [STORAGE_KEYS.messages]: sanitizeMessagesForStorage(messages),
+      });
       void persistSession(currentThreadId, messages);
     },
   });
 
   useEffect(() => {
+    void getMemorySettings().then(setMemory);
+    void getToolSettings().then(setToolSettingsState);
     chrome.storage.local
       .get([
         STORAGE_KEYS.messages,
         STORAGE_KEYS.modelId,
         STORAGE_KEYS.legacyModelId,
+        STORAGE_KEYS.reasoningEffort,
         STORAGE_KEYS.apiUrl,
         STORAGE_KEYS.sessions,
         STORAGE_KEYS.currentThreadId,
@@ -65,16 +129,26 @@ export function useSidebarChat(context?: BrowserContextPayload) {
       .then((stored) => {
         const storedMessages = stored[STORAGE_KEYS.messages] as UIMessage[] | undefined;
         const storedModelId = stored[STORAGE_KEYS.modelId] as unknown;
+        const storedReasoningEffort = stored[STORAGE_KEYS.reasoningEffort] as
+          | ReasoningEffort
+          | undefined;
         const storedApiUrl = stored[STORAGE_KEYS.apiUrl] as string | undefined;
         const storedSessions = stored[STORAGE_KEYS.sessions] as ChatSession[] | undefined;
         const storedThreadId = stored[STORAGE_KEYS.currentThreadId] as string | undefined;
 
         if (storedMessages?.length) {
-          chat.setMessages(storedMessages);
+          chat.setMessages(sanitizeMessagesForStorage(storedMessages));
         }
 
         if (isModelId(storedModelId)) {
           setModelId(storedModelId);
+          setReasoningEffortState(
+            getReasoningEffortsForModel(storedModelId).includes(
+              storedReasoningEffort as ReasoningEffort,
+            )
+              ? storedReasoningEffort
+              : getDefaultReasoningEffort(storedModelId),
+          );
         }
 
         void chrome.storage.local.remove(STORAGE_KEYS.legacyModelId);
@@ -84,7 +158,7 @@ export function useSidebarChat(context?: BrowserContextPayload) {
         }
 
         if (storedSessions) {
-          setSessions(storedSessions);
+          setSessions(sanitizeSessionsForStorage(storedSessions));
         }
 
         if (storedThreadId) {
@@ -96,12 +170,61 @@ export function useSidebarChat(context?: BrowserContextPayload) {
   }, []);
 
   useEffect(() => {
+    const handleStorageChange = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) => {
+      if (areaName !== "local") {
+        return;
+      }
+
+      if (changes[MEMORY_STORAGE_KEY]) {
+        void getMemorySettings().then(setMemory);
+      }
+
+      if (changes[TOOL_SETTINGS_STORAGE_KEY]) {
+        void getToolSettings().then(setToolSettingsState);
+      }
+    };
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, []);
+
+  useEffect(() => {
     void chrome.storage.local.set({ [STORAGE_KEYS.modelId]: modelId });
   }, [modelId]);
+
+  useEffect(() => {
+    void applyCompletedMemoryToolCalls();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.messages, memory]);
+
+  const setReasoningEffort = (nextEffort: ReasoningEffort | undefined) => {
+    setReasoningEffortState(nextEffort);
+    if (nextEffort) {
+      void chrome.storage.local.set({ [STORAGE_KEYS.reasoningEffort]: nextEffort });
+    } else {
+      void chrome.storage.local.remove(STORAGE_KEYS.reasoningEffort);
+    }
+  };
+
+  const setChatModelId = (nextModelId: ModelId) => {
+    setModelId(nextModelId);
+    void chrome.storage.local.set({ [STORAGE_KEYS.modelId]: nextModelId });
+
+    const nextDefaultEffort = getDefaultReasoningEffort(nextModelId);
+    setReasoningEffort(nextDefaultEffort);
+  };
 
   const setApiUrl = (nextApiUrl: string) => {
     setApiUrlState(nextApiUrl);
     void chrome.storage.local.set({ [STORAGE_KEYS.apiUrl]: nextApiUrl });
+  };
+
+  const setToolSettings = async (nextSettings: ToolSettings) => {
+    const savedSettings = await saveToolSettings(nextSettings);
+    setToolSettingsState(savedSettings);
   };
 
   const addFiles = async (fileList: FileList) => {
@@ -118,7 +241,7 @@ export function useSidebarChat(context?: BrowserContextPayload) {
     setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index));
   };
 
-  const send = (override?: { text?: string; quickActionId?: QuickActionId }) => {
+  const send = async (override?: { text?: string; quickActionId?: QuickActionId }) => {
     const text = (override?.text ?? input).trim();
 
     if (
@@ -130,24 +253,93 @@ export function useSidebarChat(context?: BrowserContextPayload) {
     }
 
     const activeQuickActionId = override?.quickActionId ?? quickActionId;
+    const body = await createChatBody(activeQuickActionId, text);
+    lastChatRequestBodyRef.current = body;
+
+    const messageText = createMessageTextWithAttachments(
+      text || "Please review the attached file.",
+      files,
+    );
 
     chat.sendMessage(
       {
-        text: text || "Please review the attached file.",
-        files: files.length ? files : undefined,
+        text: messageText,
+        files: files.length ? files.map(toSendableFilePart) : undefined,
       },
       {
-        body: {
-          modelId,
-          context,
-          quickActionId: activeQuickActionId,
-        },
+        body,
       },
     );
 
     setInput("");
     setFiles([]);
     setQuickActionId(undefined);
+  };
+
+  const approveToolCall = async (id: string, approved: boolean, reason?: string) => {
+    await chat.addToolApprovalResponse({
+      id,
+      approved,
+      reason,
+      options: {
+        body: lastChatRequestBodyRef.current ?? (await createChatBody(quickActionId, input)),
+      },
+    });
+  };
+
+  const transcribeAudio = async (audio: Blob) => {
+    setTranscriptionStatus("transcribing");
+    setTranscriptionError(undefined);
+
+    try {
+      const openAiKey = await getProviderKey("openai");
+      const response = await fetch(transcriptionEndpoint(apiUrl), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          audio: await blobToDataUrl(audio),
+          mediaType: audio.type || "audio/webm",
+          credential: openAiKey
+            ? {
+                provider: "openai",
+                apiKey: openAiKey,
+                source: "chrome-storage",
+              }
+            : undefined,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(await normalizeApiError(response));
+      }
+
+      const body = (await response.json()) as TranscriptionResponse;
+      const transcript = body.text.trim();
+
+      if (!transcript) {
+        throw new Error("No transcript was generated.");
+      }
+
+      setInput((current) => (current.trim() ? `${current.trimEnd()} ${transcript}` : transcript));
+      setTranscriptionStatus("idle");
+    } catch (error) {
+      setTranscriptionStatus("error");
+      setTranscriptionError(
+        error instanceof Error ? error.message : "Unable to transcribe audio.",
+      );
+    }
+  };
+
+  const setRecordingState = (isRecording: boolean) => {
+    setTranscriptionStatus(isRecording ? "recording" : "idle");
+    setTranscriptionError(undefined);
+  };
+
+  const setTranscriptionFailure = (message: string) => {
+    setTranscriptionStatus("error");
+    setTranscriptionError(message);
   };
 
   const clearThread = () => {
@@ -175,12 +367,14 @@ export function useSidebarChat(context?: BrowserContextPayload) {
     chat.setMessages(session.messages);
     void chrome.storage.local.set({
       [STORAGE_KEYS.currentThreadId]: session.id,
-      [STORAGE_KEYS.messages]: session.messages,
+      [STORAGE_KEYS.messages]: sanitizeMessagesForStorage(session.messages),
     });
   };
 
   const deleteSession = (sessionId: string) => {
-    const nextSessions = sessions.filter((session) => session.id !== sessionId);
+    const nextSessions = sanitizeSessionsForStorage(
+      sessions.filter((session) => session.id !== sessionId),
+    );
     setSessions(nextSessions);
     void chrome.storage.local.set({ [STORAGE_KEYS.sessions]: nextSessions });
   };
@@ -196,18 +390,18 @@ export function useSidebarChat(context?: BrowserContextPayload) {
       messages,
     });
 
-    const nextSession: ChatSession = {
+    const nextSession = sanitizeSessionForStorage({
       id: threadId,
       title,
       updatedAt: Date.now(),
       messages,
-    };
+    });
 
     setSessions((current) => {
-      const nextSessions = [
+      const nextSessions = sanitizeSessionsForStorage([
         nextSession,
         ...current.filter((session) => session.id !== threadId),
-      ].slice(0, 20);
+      ]);
 
       void chrome.storage.local.set({ [STORAGE_KEYS.sessions]: nextSessions });
       return nextSessions;
@@ -219,7 +413,9 @@ export function useSidebarChat(context?: BrowserContextPayload) {
     input,
     setInput,
     modelId,
-    setModelId,
+    setModelId: setChatModelId,
+    reasoningEffort,
+    setReasoningEffort,
     apiUrl,
     setApiUrl,
     quickActionId,
@@ -229,10 +425,104 @@ export function useSidebarChat(context?: BrowserContextPayload) {
     removeFile,
     sessions,
     currentThreadId,
+    memory,
+    setMemory,
+    toolSettings,
+    setToolSettings,
+    transcriptionStatus,
+    transcriptionError,
+    setRecordingState,
+    setTranscriptionFailure,
+    transcribeAudio,
+    approveToolCall,
     loadSession,
     deleteSession,
     send,
     clearThread,
+  };
+
+  async function createChatBody(
+    activeQuickActionId: QuickActionId | undefined,
+    inputText: string,
+  ): Promise<ChatRequestMetadata> {
+    const credential = await getProviderCredentialForModel(modelId);
+    const latestMemory = memory ?? (await getMemorySettings());
+    const requestMemory = latestMemory.enabled
+      ? compactMemoryForRequest(latestMemory)
+      : undefined;
+
+    return {
+      modelId,
+      context,
+      quickActionId: activeQuickActionId,
+      credential,
+      memory: requestMemory,
+      toolPolicy: defaultToolPolicy,
+      activeTools: getActiveToolsForRequest({
+        inputText,
+        modelId,
+        toolMode: toolSettings.mode,
+      }),
+      reasoningEffort,
+    };
+  }
+
+  async function applyCompletedMemoryToolCalls() {
+    for (const message of chat.messages) {
+      if (message.role !== "assistant") {
+        continue;
+      }
+
+      for (const part of message.parts) {
+        if (
+          !isToolUIPart(part) ||
+          getToolName(part) !== "proposeMemoryUpdate" ||
+          part.state !== "output-available" ||
+          appliedMemoryToolCallIds.current.has(part.toolCallId)
+        ) {
+          continue;
+        }
+
+        const proposal = normalizeMemoryProposalOutput(part.output);
+
+        if (!proposal) {
+          appliedMemoryToolCallIds.current.add(part.toolCallId);
+          continue;
+        }
+
+        appliedMemoryToolCallIds.current.add(part.toolCallId);
+        const nextMemory = await applyMemoryProposal(memory, proposal);
+        setMemory(nextMemory);
+      }
+    }
+  }
+}
+
+function normalizeMemoryProposalOutput(output: unknown) {
+  if (!output || typeof output !== "object") {
+    return undefined;
+  }
+
+  const proposal = (output as { proposal?: unknown }).proposal;
+
+  if (!proposal || typeof proposal !== "object") {
+    return undefined;
+  }
+
+  const rawProposal = proposal as {
+    profile?: unknown;
+    preferences?: unknown;
+    facts?: unknown;
+  };
+
+  return {
+    profile: typeof rawProposal.profile === "string" ? rawProposal.profile : undefined,
+    preferences: Array.isArray(rawProposal.preferences)
+      ? rawProposal.preferences.filter((item): item is string => typeof item === "string")
+      : undefined,
+    facts: Array.isArray(rawProposal.facts)
+      ? rawProposal.facts.filter((item): item is string => typeof item === "string")
+      : undefined,
   };
 }
 
@@ -267,7 +557,12 @@ async function generateConversationTitle({
     return "New conversation";
   }
 
+  if (isOllamaModelId(modelId)) {
+    return titleFromMessages(messages);
+  }
+
   try {
+    const credential = await getProviderCredentialForModel(modelId);
     const response = await fetch(titleEndpoint(apiUrl), {
       method: "POST",
       headers: {
@@ -277,6 +572,7 @@ async function generateConversationTitle({
         modelId,
         userText: firstUserText,
         assistantText: firstAssistantText,
+        credential,
       }),
     });
 
@@ -316,13 +612,83 @@ function compactConversationTitle(text: string) {
     .slice(0, 42);
 }
 
-async function fileToUIPart(file: File): Promise<FileUIPart> {
+async function fileToUIPart(file: File): Promise<LocalFilePart> {
   return {
     type: "file",
     filename: file.name,
     mediaType: file.type || "application/octet-stream",
     url: await readFileAsDataUrl(file),
+    textContent: await readTextLikeFile(file),
   };
+}
+
+function createMessageTextWithAttachments(text: string, files: LocalFilePart[]) {
+  const textAttachments = files
+    .filter((file) => file.textContent?.trim())
+    .map((file) =>
+      [
+        `Attached file: ${file.filename ?? "file"}`,
+        "```",
+        file.textContent!.trim(),
+        "```",
+      ].join("\n"),
+    );
+
+  const unsupportedDocuments = files.filter(
+    (file) =>
+      !file.textContent?.trim() &&
+      !file.mediaType?.startsWith("image/") &&
+      !file.mediaType?.startsWith("audio/") &&
+      !file.mediaType?.startsWith("video/"),
+  );
+
+  if (unsupportedDocuments.length > 0) {
+    textAttachments.push(
+      `Attached file metadata only: ${unsupportedDocuments
+        .map((file) => file.filename ?? "file")
+        .join(", ")}. The extension could not extract readable text from these files.`,
+    );
+  }
+
+  return textAttachments.length ? `${text}\n\n${textAttachments.join("\n\n")}` : text;
+}
+
+function toSendableFilePart(file: LocalFilePart): FileUIPart {
+  const { textContent, ...sendableFile } = file;
+  return sendableFile;
+}
+
+async function readTextLikeFile(file: File) {
+  if (!isTextLikeFile(file) || file.size > 100_000) {
+    return undefined;
+  }
+
+  return file.text();
+}
+
+function isTextLikeFile(file: File) {
+  const name = file.name.toLowerCase();
+
+  return (
+    file.type.startsWith("text/") ||
+    [
+      ".csv",
+      ".json",
+      ".jsonl",
+      ".md",
+      ".markdown",
+      ".txt",
+      ".ts",
+      ".tsx",
+      ".js",
+      ".jsx",
+      ".css",
+      ".html",
+      ".xml",
+      ".yaml",
+      ".yml",
+    ].some((extension) => name.endsWith(extension))
+  );
 }
 
 function readFileAsDataUrl(file: File) {
@@ -332,6 +698,26 @@ function readFileAsDataUrl(file: File) {
     reader.addEventListener("error", () => reject(reader.error));
     reader.readAsDataURL(file);
   });
+}
+
+function blobToDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => resolve(String(reader.result)));
+    reader.addEventListener("error", () => reject(reader.error));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function normalizeApiError(response: Response) {
+  const rawText = await response.text();
+
+  try {
+    const body = JSON.parse(rawText) as { error?: string; message?: string };
+    return body.error ?? body.message ?? `Request failed with HTTP ${response.status}.`;
+  } catch {
+    return rawText.trim() || `Request failed with HTTP ${response.status}.`;
+  }
 }
 
 function createChatFetch(apiUrl: string): typeof fetch {

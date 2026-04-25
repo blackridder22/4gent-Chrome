@@ -19,3 +19,7 @@ export function modelsEndpoint(apiUrl = defaultApiUrl) {
 export function titleEndpoint(apiUrl = defaultApiUrl) {
   return `${normalizeApiUrl(apiUrl)}/api/title`;
 }
+
+export function transcriptionEndpoint(apiUrl = defaultApiUrl) {
+  return `${normalizeApiUrl(apiUrl)}/api/transcribe`;
+}
