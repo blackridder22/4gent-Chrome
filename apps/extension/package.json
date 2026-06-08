@@ -1,5 +1,5 @@
 {
-  "name": "@4gent/extension",
+  "name": "@agent-chrome/extension",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,11 +11,11 @@
     "lint": "wxt prepare && tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@4gent/shared": "workspace:*",
-    "@ai-sdk/react": "^3.0.170",
+    "@agent-chrome/shared": "workspace:*",
+    "@ai-sdk/react": "^3.0.199",
     "@radix-ui/react-select": "^2.2.6",
     "@radix-ui/react-use-controllable-state": "^1.2.2",
-    "ai": "^6.0.168",
+    "ai": "^6.0.197",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

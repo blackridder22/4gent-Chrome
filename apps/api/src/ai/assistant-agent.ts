@@ -5,38 +5,73 @@ import {
   getModelProvider,
   type AgentToolName,
   type BrowserContextPayload,
+  type CurrentDateTime,
+  type MemoryCredential,
   type PersonalizationMemory,
   type ProviderCredential,
   type QuickActionId,
   type ReasoningEffort,
   type ToolPolicy,
-} from "@4gent/shared";
+} from "@agent-chrome/shared";
 import { buildSystemPrompt } from "./system-prompt";
-import { resolveChatModel } from "./models";
+import { resolveChatModel, resolveModelId } from "./models";
 import { createAgentTools } from "./tools";
 
 export function createAssistantAgent({
   modelId,
   credential,
+  imageCredential,
+  currentDateTime,
   context,
   memory,
+  memoryCredential,
   quickActionId,
   toolPolicy = defaultToolPolicy,
   activeTools = defaultActiveTools,
   reasoningEffort,
+  chromeToolsRequested,
+  chromeToolsAvailable,
+  chromeToolWorkflowPreferred,
 }: {
   modelId?: unknown;
   credential?: ProviderCredential;
+  imageCredential?: ProviderCredential;
+  currentDateTime?: CurrentDateTime;
   context?: BrowserContextPayload;
   memory?: PersonalizationMemory;
+  memoryCredential?: MemoryCredential;
   quickActionId?: QuickActionId;
   toolPolicy?: ToolPolicy;
   activeTools?: AgentToolName[];
   reasoningEffort?: ReasoningEffort;
-}): ToolLoopAgent<never, any, never> {
-  const resolved = resolveChatModel(modelId, { credential, reasoningEffort });
-  const toolsEnabled = activeTools.length > 0;
-  const provider = getModelProvider(resolved.modelId);
+  chromeToolsRequested?: boolean;
+  chromeToolsAvailable?: boolean;
+  chromeToolWorkflowPreferred?: boolean;
+}): ToolLoopAgent<any, any, any> {
+  const requestedModelId = resolveModelId(modelId);
+  const provider = getModelProvider(requestedModelId);
+  const effectiveImageCredential =
+    imageCredential ?? (isImageProviderCredential(credential) ? credential : undefined);
+  const tools = createAgentTools({
+    context,
+    imageCredential: effectiveImageCredential,
+    memory,
+    memoryCredential,
+    toolPolicy,
+  });
+  const effectiveActiveTools = activeTools.filter((toolName) =>
+    Object.hasOwn(tools, toolName),
+  );
+  const toolsEnabled = effectiveActiveTools.length > 0;
+  const effectiveChromeToolsAvailable = chromeToolsAvailable;
+  const effectiveReasoningEffort = getEffectiveReasoningEffort({
+    modelId: requestedModelId,
+    reasoningEffort,
+  });
+  const resolved = resolveChatModel(requestedModelId, {
+    credential,
+    reasoningEffort: effectiveReasoningEffort,
+  });
   const maxSteps = toolsEnabled
     ? provider === "ollama"
       ? envInt("OLLAMA_MAX_AGENT_STEPS", 3)
@@ -48,43 +83,80 @@ export function createAssistantAgent({
       model: resolved.model,
       instructions: buildSystemPrompt({
         context,
+        currentDateTime,
         memory,
         quickActionId,
         toolsEnabled: false,
+        chromeToolsRequested,
+        chromeToolsAvailable: effectiveChromeToolsAvailable,
+        chromeToolWorkflowPreferred,
       }),
       tools: {},
-      providerOptions: createReasoningProviderOptions(
+      providerOptions: createProviderOptions(
         resolved.modelId,
-        reasoningEffort,
+        effectiveReasoningEffort,
       ),
       stopWhen: stepCountIs(maxSteps),
     });
   }
 
-  const tools = createAgentTools({ context, memory, toolPolicy });
-
   return new ToolLoopAgent({
     model: resolved.model,
     instructions: buildSystemPrompt({
       context,
+      currentDateTime,
       memory,
       quickActionId,
       toolsEnabled,
+      chromeToolsRequested,
+      chromeToolsAvailable: effectiveChromeToolsAvailable,
+      chromeToolWorkflowPreferred,
     }),
     tools,
-    activeTools,
-    providerOptions: createReasoningProviderOptions(
+    activeTools: effectiveActiveTools as any,
+    providerOptions: createProviderOptions(
       resolved.modelId,
-      reasoningEffort,
+      effectiveReasoningEffort,
     ),
     stopWhen: stepCountIs(maxSteps),
   });
 }
 
-function createReasoningProviderOptions(
+function isImageProviderCredential(
+  credential?: ProviderCredential,
+): credential is ProviderCredential {
+  return credential?.provider === "openai" || credential?.provider === "google";
+}
+
+function getEffectiveReasoningEffort({
+  modelId,
+  reasoningEffort,
+}: {
+  modelId: string;
+  reasoningEffort?: ReasoningEffort;
+}) {
+  if (!reasoningEffort) {
+    return undefined;
+  }
+
+  return reasoningEffort;
+}
+
+function createProviderOptions(
   modelId: string,
   reasoningEffort?: ReasoningEffort,
 ): ToolLoopAgentSettings["providerOptions"] {
+  if (modelId.startsWith("moonshotai/") && !reasoningEffort) {
+    return {
+      moonshotai: {
+        thinking: {
+          type: "disabled",
+        },
+        reasoningHistory: "disabled",
+      },
+    };
+  }
+
   if (!reasoningEffort) {
     return undefined;
   }
@@ -97,6 +169,21 @@ function createReasoningProviderOptions(
         openai: {
           reasoningEffort,
           reasoningSummary: "auto",
+        },
+      };
+    case "deepseek":
+      return {
+        deepseek: {
+          thinking: {
+            type: "enabled",
+          },
+          reasoningEffort: toDeepSeekReasoningEffort(reasoningEffort),
+        },
+      };
+    case "mistral":
+      return {
+        mistral: {
+          reasoningEffort: "high",
         },
       };
     case "anthropic":
@@ -140,6 +227,14 @@ function createReasoningProviderOptions(
     default:
       return undefined;
   }
+}
+
+function toDeepSeekReasoningEffort(reasoningEffort: ReasoningEffort) {
+  if (reasoningEffort === "minimal") {
+    return "low";
+  }
+
+  return reasoningEffort;
 }
 
 function envInt(name: string, fallback: number) {

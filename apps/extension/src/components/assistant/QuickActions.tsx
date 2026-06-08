@@ -5,21 +5,13 @@ import {
   PenToolIcon,
   ScanTextIcon,
 } from "lucide-react";
-import { quickActions } from "@4gent/shared";
-import { Badge } from "@/components/ui/badge";
+import { quickActions } from "@agent-chrome/shared";
 
 const iconMap = {
   "summarize-text": ScanTextIcon,
   "help-me-write": PenToolIcon,
   "make-a-plan": MapIcon,
   "analyze-page": ChartNetworkIcon,
-} as const;
-
-const colorMap = {
-  "summarize-text": "text-pink-500",
-  "help-me-write": "text-yellow-500",
-  "make-a-plan": "text-green-500",
-  "analyze-page": "text-orange-500",
 } as const;
 
 export function QuickActions({
@@ -33,25 +25,24 @@ export function QuickActions({
         const Icon = iconMap[action.id];
 
         return (
-          <button key={action.id} type="button" onClick={() => onSelectPrompt(action.prompt)}>
-            <Badge
-              variant="secondary"
-              className="h-7 min-w-7 cursor-pointer gap-1.5 rounded-md text-xs hover:bg-secondary/80 [&_svg]:size-3.5 [&_svg]:shrink-0"
-            >
-              <Icon aria-hidden="true" className={colorMap[action.id]} />
-              {action.label}
-            </Badge>
+          <button
+            key={action.id}
+            type="button"
+            className="context-chip inline-flex h-7 min-w-7 items-center gap-1.5 rounded-[var(--control-radius)] px-2 text-xs font-medium text-foreground transition hover:bg-secondary [&_svg]:size-3.5 [&_svg]:shrink-0"
+            onClick={() => onSelectPrompt(action.prompt)}
+          >
+            <Icon aria-hidden="true" className="text-primary" />
+            {action.label}
           </button>
         );
       })}
-      <Badge
-        variant="secondary"
-        className="h-7 min-w-7 gap-1.5 rounded-md text-xs opacity-50 [&_svg]:size-3.5"
+      <span
+        className="context-chip inline-flex h-7 min-w-7 items-center gap-1.5 rounded-[var(--control-radius)] px-2 text-xs font-medium text-muted-foreground opacity-55 [&_svg]:size-3.5"
         title="Image generation is planned after the first chat slice."
       >
-        <ImageIcon aria-hidden="true" className="text-blue-500" />
+        <ImageIcon aria-hidden="true" className="text-primary" />
         Create image
-      </Badge>
+      </span>
     </div>
   );
 }

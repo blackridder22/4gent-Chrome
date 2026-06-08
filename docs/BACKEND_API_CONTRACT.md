@@ -1,4 +1,4 @@
-# 4gent Backend API Contract
+# Agent Chrome Backend API Contract
 
 This file is the integration contract between the Chrome side panel UI and the external Next.js backend.
 
@@ -136,6 +136,7 @@ chat.sendMessage(
       quickActionId,
       context,
       credential,
+      imageCredential,
     },
   },
 );
@@ -151,10 +152,20 @@ type ChatRequest = {
   context?: BrowserContextPayload;
   memory?: {
     enabled: boolean;
+    provider: "agent-chrome-mem" | "supermemory";
     profile: string;
     preferences: string[];
     facts: string[];
+    supermemory: {
+      containerTag: string;
+      baseUrl: string;
+    };
     updatedAt: number;
+  };
+  memoryCredential?: {
+    provider: "supermemory";
+    apiKey: string;
+    source: "chrome-storage";
   };
   toolPolicy?: {
     requireApprovalForActions: boolean;
@@ -163,6 +174,11 @@ type ChatRequest = {
   reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
   credential?: {
     provider: CloudProvider;
+    apiKey: string;
+    source: "chrome-storage";
+  };
+  imageCredential?: {
+    provider: "openai" | "google";
     apiKey: string;
     source: "chrome-storage";
   };
@@ -208,14 +224,25 @@ Example request:
 ```
 
 The backend runs chat through an AI SDK `ToolLoopAgent`. Read-only tools may run
-automatically. Action tools, such as memory updates, navigation, clipboard, image,
-or video actions, request approval through the AI SDK UI stream before execution.
+automatically. Action tools, such as memory create/update/delete/merge,
+navigation, clipboard, image, or video actions, request approval through the AI
+SDK UI stream before execution.
+`createImage` uses AI SDK `generateImage` with OpenAI or Google image models.
+The backend chooses `IMAGE_MODEL_ID` or `IMAGE_MODEL` when configured, then
+falls back to `openai/gpt-image-1` or `google/imagen-4.0-generate-001` when a
+Google image credential is supplied. The extension may send `imageCredential`
+separately from the selected chat model credential, so image generation can work
+while chatting with a non-image provider.
 When `reasoningEffort` is present for an Ollama model, the backend sends
 `think: true` to Ollama. Ollama does not receive effort intensity values.
 
-When `memory.enabled` is true, the backend injects memory into the system prompt
-as personalization context. Memory is owned by the extension and stored in
-`chrome.storage.local`; the backend does not persist it. The extension compacts
+When `memory.enabled` is true, the backend injects provider-aware memory
+instructions into the system prompt. Built-in `agent-chrome-mem` memory is owned
+by the extension and stored in Chrome-local structured records; the backend does
+not persist it. Built-in memory exposes `readMemory`, `createMemory`,
+`updateMemory`, `deleteMemory`, and `mergeMemories`. Supermemory uses
+`memoryCredential` or `SUPERMEMORY_API_KEY`, and exposes `searchMemories`,
+`getProfile`, and approval-gated `addMemory` tools. The extension compacts
 memory before sending it to keep request size bounded.
 
 ## Voice Transcription
@@ -338,6 +365,7 @@ ANTHROPIC_API_KEY=
 PERPLEXITY_API_KEY=
 MOONSHOT_API_KEY=
 XAI_API_KEY=
+SUPERMEMORY_API_KEY=
 TRANSCRIPTION_MODEL=openai/gpt-4o-mini-transcribe
 ```
 
@@ -393,14 +421,14 @@ HTML response containing `components.ComponentMod.handler is not a function`
 This is a Next.js dev-server route compilation failure, not a normal chat response. Restart the API dev server:
 
 ```bash
-pnpm --filter @4gent/api exec next dev --port 3001
+pnpm --filter @agent-chrome/api exec next dev --port 3001
 ```
 
 If it keeps happening, stop the server, remove the API build cache, and restart:
 
 ```bash
 rm -rf apps/api/.next
-pnpm --filter @4gent/api exec next dev --port 3001
+pnpm --filter @agent-chrome/api exec next dev --port 3001
 ```
 
 ## Source References

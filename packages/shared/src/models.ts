@@ -5,6 +5,11 @@ export const cloudModelIds = [
   "openai/gpt-5.5",
   "openai/gpt-5.4",
   "openai/gpt-5.3-codex",
+  "deepseek/deepseek-chat",
+  "deepseek/deepseek-reasoner",
+  "mistral/mistral-large-latest",
+  "mistral/mistral-medium-latest",
+  "mistral/magistral-medium-latest",
   "google/gemini-3.1-pro-preview",
   "google/gemini-3-flash-preview",
   "google/gemma-4-31b",
@@ -22,10 +27,12 @@ export const cloudModelIds = [
 ] as const;
 
 export const cloudModelIdPattern =
-  /^(openai|google|anthropic|perplexity|moonshotai|xai)\/[A-Za-z0-9._:/-]+$/;
+  /^(openai|deepseek|mistral|google|anthropic|perplexity|moonshotai|xai)\/[A-Za-z0-9._:/-]+$/;
 
 export const cloudProviders = [
   "openai",
+  "deepseek",
+  "mistral",
   "google",
   "anthropic",
   "perplexity",
@@ -51,7 +58,8 @@ export type CloudModelId =
   | `${Exclude<ModelProvider, "ollama">}/${string}`;
 export type ModelId = CloudModelId | OllamaModelId;
 
-export type ModelProvider = "ollama" | CloudProvider;
+export type LocalProvider = "ollama";
+export type ModelProvider = LocalProvider | CloudProvider;
 
 export type ModelOption = {
   id: ModelId;
@@ -87,6 +95,41 @@ export const models: ModelOption[] = [
     description: "OpenAI coding-optimized model",
     provider: "openai",
     requiresApiKeyEnv: "OPENAI_API_KEY",
+  },
+  {
+    id: "deepseek/deepseek-chat",
+    label: "DeepSeek Chat",
+    description: "DeepSeek general chat model",
+    provider: "deepseek",
+    requiresApiKeyEnv: "DEEPSEEK_API_KEY",
+  },
+  {
+    id: "deepseek/deepseek-reasoner",
+    label: "DeepSeek Reasoner",
+    description: "DeepSeek reasoning model",
+    provider: "deepseek",
+    requiresApiKeyEnv: "DEEPSEEK_API_KEY",
+  },
+  {
+    id: "mistral/mistral-large-latest",
+    label: "Mistral Large",
+    description: "Mistral flagship chat model",
+    provider: "mistral",
+    requiresApiKeyEnv: "MISTRAL_API_KEY",
+  },
+  {
+    id: "mistral/mistral-medium-latest",
+    label: "Mistral Medium",
+    description: "Mistral balanced chat model",
+    provider: "mistral",
+    requiresApiKeyEnv: "MISTRAL_API_KEY",
+  },
+  {
+    id: "mistral/magistral-medium-latest",
+    label: "Magistral Medium",
+    description: "Mistral reasoning model",
+    provider: "mistral",
+    requiresApiKeyEnv: "MISTRAL_API_KEY",
   },
   {
     id: "google/gemini-3.1-pro-preview",

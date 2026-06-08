@@ -7,13 +7,16 @@ export default defineConfig({
   manifest: {
     name: "4gent",
     description: "AI side panel for Chrome with page context.",
-    version: "0.0.1",
+    version: "4.0.0",
     permissions: [
       "sidePanel",
       "activeTab",
       "storage",
       "scripting",
       "tabs",
+      "debugger",
+      "audioCapture",
+      "clipboardWrite",
     ],
     host_permissions: [
       "http://localhost:3000/*",

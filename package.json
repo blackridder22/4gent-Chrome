@@ -1,5 +1,5 @@
 {
-  "name": "4gent-chrome",
+  "name": "agent-chrome",
   "private": true,
   "packageManager": "pnpm@10.20.0",
   "scripts": {
@@ -7,7 +7,7 @@
     "build": "turbo build",
     "typecheck": "turbo typecheck",
     "lint": "turbo lint",
-    "prepare": "pnpm --filter @4gent/extension prepare"
+    "prepare": "pnpm --filter @agent-chrome/extension prepare"
   },
   "devDependencies": {
     "turbo": "^2.6.3",

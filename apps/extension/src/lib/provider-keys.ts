@@ -6,9 +6,17 @@ import {
   type ModelId,
   type ProviderApiKeys,
   type ProviderCredential,
-} from "@4gent/shared";
+} from "@agent-chrome/shared";
+import {
+  getMigratedStorageValue,
+  legacyStorageKey,
+  storageKey,
+} from "@/lib/storage-keys";
 
-export const PROVIDER_KEYS_STORAGE_KEY = "4gent:provider-api-keys:v1";
+export const PROVIDER_KEYS_STORAGE_KEY = storageKey("provider-api-keys:v1");
+export const LEGACY_PROVIDER_KEYS_STORAGE_KEY = legacyStorageKey(
+  "provider-api-keys:v1",
+);
 
 export async function setProviderKeyStorageAccessLevel() {
   const storage = chrome.storage.local as chrome.storage.LocalStorageArea & {
@@ -23,8 +31,11 @@ export async function setProviderKeyStorageAccessLevel() {
 }
 
 export async function getProviderKeys(): Promise<ProviderApiKeys> {
-  const stored = await chrome.storage.local.get(PROVIDER_KEYS_STORAGE_KEY);
-  return normalizeProviderKeys(stored[PROVIDER_KEYS_STORAGE_KEY]);
+  const stored = await getMigratedStorageValue<unknown>(
+    PROVIDER_KEYS_STORAGE_KEY,
+    LEGACY_PROVIDER_KEYS_STORAGE_KEY,
+  );
+  return normalizeProviderKeys(stored.value);
 }
 
 export async function getProviderKey(provider: CloudProvider) {

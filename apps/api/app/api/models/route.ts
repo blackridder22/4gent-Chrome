@@ -6,11 +6,14 @@ import {
   models,
   type ModelOption,
   type OllamaModelId,
-} from "@4gent/shared";
+} from "@agent-chrome/shared";
 import { corsHeaders, optionsResponse } from "@/http/cors";
+import { installConsoleLogCapture } from "@/logging/console-log-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+installConsoleLogCapture();
 
 type OllamaTag = {
   name?: string;
@@ -28,6 +31,10 @@ type OllamaDiscoveryResult = {
 
 function isConfigured(requiresApiKeyEnv?: string) {
   return requiresApiKeyEnv ? Boolean(process.env[requiresApiKeyEnv]) : true;
+}
+
+function isModelConfigured(model: ModelOption) {
+  return isConfigured(model.requiresApiKeyEnv);
 }
 
 function envOrDefault(value: string | undefined, fallback: string) {
@@ -135,7 +142,7 @@ export async function GET(request: Request) {
       ollamaReachable: ollamaDiscovery.reachable,
       models: modelOptions.map((model) => ({
         ...model,
-        configured: isConfigured(model.requiresApiKeyEnv),
+        configured: isModelConfigured(model),
         installed:
           !isOllamaModelId(model.id) ||
           installedOllamaModels.includes(model.id.replace(/^ollama\//, "")),

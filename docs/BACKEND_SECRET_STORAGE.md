@@ -21,7 +21,7 @@ The extension uses `chrome.storage.local` as its local database for:
 Provider keys are stored under:
 
 ```ts
-const PROVIDER_KEYS_STORAGE_KEY = "4gent:provider-api-keys:v1";
+const PROVIDER_KEYS_STORAGE_KEY = "agent-chrome:provider-api-keys:v1";
 ```
 
 Shape:

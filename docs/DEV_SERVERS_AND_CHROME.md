@@ -17,7 +17,7 @@ extension from the unpacked extension folder.
 From the repo root:
 
 ```bash
-pnpm --filter @4gent/api dev
+pnpm --filter @agent-chrome/api dev
 ```
 
 Expected URL:
@@ -44,7 +44,7 @@ http://localhost:3001
 In another terminal, from the repo root:
 
 ```bash
-pnpm --filter @4gent/extension dev
+pnpm --filter @agent-chrome/extension dev
 ```
 
 Expected WXT dev server URL:
@@ -66,7 +66,7 @@ apps/extension/.output/chrome-mv3-dev
 From the repo root:
 
 ```bash
-pnpm --filter @4gent/extension exec wxt --browser chrome
+pnpm --filter @agent-chrome/extension exec wxt --browser chrome
 ```
 
 This starts the extension dev server and asks WXT to launch Chrome with the dev
@@ -75,7 +75,7 @@ extension loaded.
 If the backend is not already running, start it separately:
 
 ```bash
-pnpm --filter @4gent/api dev
+pnpm --filter @agent-chrome/api dev
 ```
 
 ### Option B: macOS Chrome Command
@@ -84,7 +84,7 @@ Use this when you want a clean Chrome profile dedicated to extension testing:
 
 ```bash
 open -na "Google Chrome" --args \
-  --user-data-dir="/tmp/4gent-chrome-dev-profile" \
+  --user-data-dir="/tmp/agent-chrome-dev-profile" \
   --disable-extensions-except="$PWD/apps/extension/.output/chrome-mv3-dev" \
   --load-extension="$PWD/apps/extension/.output/chrome-mv3-dev" \
   "http://localhost:3002"
@@ -125,8 +125,8 @@ pnpm dev
 This runs Turbo dev for both workspaces:
 
 ```txt
-@4gent/api       -> Next.js API on 3001
-@4gent/extension -> WXT dev server on 3002
+@agent-chrome/api       -> Next.js API on 3001
+@agent-chrome/extension -> WXT dev server on 3002
 ```
 
 After `pnpm dev`, open Chrome with Option A, Option B, or the manual load flow.
@@ -152,7 +152,7 @@ Backend API URL = http://localhost:3001
 Run:
 
 ```bash
-pnpm --filter @4gent/extension dev
+pnpm --filter @agent-chrome/extension dev
 ```
 
 WXT will create:

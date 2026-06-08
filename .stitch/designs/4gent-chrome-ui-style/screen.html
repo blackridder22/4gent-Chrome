@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-secondary-container": "#656467",
+                    "inverse-on-surface": "#f2f0f2",
+                    "primary-fixed": "#e6deff",
+                    "on-tertiary-fixed-variant": "#783100",
+                    "surface": "#faf9fb",
+                    "on-primary-fixed": "#1b0063",
+                    "tertiary-container": "#b34d00",
+                    "surface-dim": "#dbd9dc",
+                    "inverse-primary": "#c9beff",
+                    "secondary-fixed-dim": "#c8c5ca",
+                    "tertiary-fixed-dim": "#ffb691",
+                    "secondary-container": "#e4e1e6",
+                    "on-error": "#ffffff",
+                    "secondary": "#5f5e61",
+                    "background": "#faf9fb",
+                    "inverse-surface": "#303032",
+                    "surface-tint": "#5e35f1",
+                    "on-secondary": "#ffffff",
+                    "error-container": "#ffdad6",
+                    "tertiary": "#8d3b00",
+                    "surface-container": "#efedef",
+                    "outline-variant": "#c9c3d9",
+                    "surface-variant": "#e3e2e4",
+                    "on-primary-fixed-variant": "#4500d8",
+                    "error": "#ba1a1a",
+                    "on-tertiary-container": "#ffeae1",
+                    "tertiary-fixed": "#ffdbcb",
+                    "on-background": "#1b1c1d",
+                    "surface-container-high": "#e9e8ea",
+                    "on-primary-container": "#f1ebff",
+                    "secondary-fixed": "#e4e1e6",
+                    "surface-container-low": "#f5f3f5",
+                    "on-surface": "#1b1c1d",
+                    "on-secondary-fixed-variant": "#47464a",
+                    "on-tertiary-fixed": "#341100",
+                    "primary-container": "#6c47ff",
+                    "primary": "#5323e6",
+                    "on-surface-variant": "#484556",
+                    "on-primary": "#ffffff",
+                    "on-tertiary": "#ffffff",
+                    "on-secondary-fixed": "#1b1b1e",
+                    "surface-container-lowest": "#ffffff",
+                    "on-error-container": "#93000a",
+                    "surface-bright": "#faf9fb",
+                    "outline": "#797588",
+                    "primary-fixed-dim": "#c9beff",
+                    "surface-container-highest": "#e3e2e4"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.125rem",
+                    "lg": "0.25rem",
+                    "xl": "0.5rem",
+                    "full": "0.75rem"
+            },
+            "spacing": {
+                    "section-margin": "16px",
+                    "stack-gap": "8px",
+                    "container-padding": "12px",
+                    "element-gap": "4px"
+            },
+            "fontFamily": {
+                    "body-md": ["Inter"],
+                    "code": ["Geist"],
+                    "label-caps": ["Geist"],
+                    "label-md": ["Geist"],
+                    "headline-sm": ["Geist"],
+                    "body-sm": ["Inter"]
+            },
+            "fontSize": {
+                    "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                    "code": ["12px", {"lineHeight": "18px", "fontWeight": "400"}],
+                    "label-caps": ["11px", {"lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                    "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500"}],
+                    "headline-sm": ["16px", {"lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                    "body-sm": ["13px", {"lineHeight": "18px", "fontWeight": "400"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #f7f7f8;
+            font-family: 'Inter', sans-serif;
+            width: 390px;
+            height: 900px;
+            overflow: hidden;
+            display: flex;
+            flex-col;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            font-size: 20px;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #e4e1e6;
+            border-radius: 10px;
+        }
+        .drawer-transition {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="flex flex-col relative text-on-surface">
+<!-- Top Navigation Bar -->
+<header class="flex justify-between items-center h-12 px-container-padding w-full sticky top-0 z-50 bg-surface border-b border-outline-variant transition-colors duration-200">
+<div class="flex items-center gap-element-gap">
+<span class="text-headline-sm font-headline-sm font-bold text-on-background">4gent</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="p-1 hover:bg-surface-container-low rounded transition-colors duration-200 text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="history">history</span>
+</button>
+<button class="p-1 hover:bg-surface-container-low rounded transition-colors duration-200 text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="add_circle">add_circle</span>
+</button>
+<button class="p-1 hover:bg-surface-container-low rounded transition-colors duration-200 text-on-surface-variant" onclick="toggleSettings()">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+<button class="p-1 hover:bg-surface-container-low rounded transition-colors duration-200 text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 overflow-y-auto custom-scrollbar px-container-padding py-section-margin space-y-stack-gap">
+<!-- Brand Welcome State -->
+<section class="flex flex-col items-center justify-center py-10 opacity-60">
+<div class="w-12 h-12 bg-primary-container rounded-xl flex items-center justify-center mb-4">
+<span class="material-symbols-outlined text-on-primary-container" data-icon="smart_toy" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<h1 class="font-headline-sm text-headline-sm text-on-surface mb-1">Agent Chrome</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant text-center">What should we work on?</p>
+</section>
+<!-- Conversation Slice -->
+<div class="space-y-4 pt-4">
+<!-- User Message -->
+<div class="flex justify-end pl-10">
+<div class="bg-surface-container-high px-3 py-2 rounded-xl rounded-tr-none border border-outline-variant">
+<p class="font-body-sm text-body-sm">Can you summarize the main findings of this research paper?</p>
+</div>
+</div>
+<!-- Assistant Response State -->
+<div class="flex flex-col gap-2 pr-10">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded bg-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px] text-white" data-icon="bolt">bolt</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant">4gent Assistant</span>
+</div>
+<div class="bg-white p-3 rounded-xl rounded-tl-none border border-outline-variant space-y-3">
+<!-- Tool Activity -->
+<div class="flex items-center gap-2 px-2 py-1.5 bg-surface-container-low rounded-lg border border-outline-variant/30">
+<span class="material-symbols-outlined text-primary animate-spin text-[16px]" data-icon="progress_activity">progress_activity</span>
+<span class="font-label-md text-label-md text-on-surface-variant">Reading current page...</span>
+</div>
+<!-- Reasoning Row -->
+<div class="flex flex-col gap-1.5 px-1">
+<div class="flex justify-between items-center">
+<span class="font-label-caps text-label-caps text-on-secondary-container uppercase">Reasoning</span>
+<span class="font-label-md text-label-md text-primary">65%</span>
+</div>
+<div class="w-full h-1 bg-surface-container rounded-full overflow-hidden">
+<div class="h-full bg-primary transition-all duration-700 w-[65%]"></div>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface leading-relaxed">
+                        I am analyzing the document "Quantum Scaling Laws" currently open in your browser tab. So far, I've identified three key experimental breakthroughs...
+                    </p>
+</div>
+</div>
+</div>
+</main>
+<!-- Bottom Composer Area -->
+<footer class="p-container-padding bg-surface border-t border-outline-variant">
+<div class="bg-white rounded-xl border border-outline-variant shadow-sm p-3 space-y-3 focus-within:ring-2 focus-within:ring-primary/20 transition-all">
+<div class="flex items-start gap-2">
+<span class="material-symbols-outlined text-on-surface-variant mt-1" data-icon="search">search</span>
+<textarea class="w-full border-none focus:ring-0 p-0 text-body-sm bg-transparent resize-none h-20 placeholder:text-on-surface-variant/50" placeholder="Type a command or ask a question..."></textarea>
+</div>
+<!-- Composer Actions Row -->
+<div class="flex items-center justify-between pt-2 border-t border-outline-variant/50">
+<div class="flex items-center gap-2">
+<button class="p-1 hover:bg-surface-container rounded transition-colors text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]" data-icon="attach_file">attach_file</span>
+</button>
+<button class="p-1 hover:bg-surface-container rounded transition-colors text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]" data-icon="keyboard">keyboard</span>
+</button>
+<button class="p-1 hover:bg-surface-container rounded transition-colors text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]" data-icon="mic">mic</span>
+</button>
+</div>
+<button class="w-8 h-8 bg-primary text-white rounded-full flex items-center justify-center hover:bg-primary-container transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[18px]" data-icon="arrow_upward">arrow_upward</span>
+</button>
+</div>
+</div>
+<!-- Tool & Model Config Pills -->
+<div class="flex flex-wrap items-center gap-2 mt-3">
+<div class="flex items-center gap-1.5 px-2 py-1 bg-white border border-outline-variant rounded-full cursor-pointer hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[14px] text-primary" data-icon="stars" style="font-variation-settings: 'FILL' 1;">stars</span>
+<span class="font-label-md text-label-md">GPT-4o</span>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant" data-icon="expand_more">expand_more</span>
+</div>
+<div class="flex items-center gap-1.5 px-2 py-1 bg-primary/10 border border-primary/20 rounded-full cursor-pointer hover:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined text-[14px] text-primary" data-icon="extension">extension</span>
+<span class="font-label-md text-label-md text-primary">Chrome Tools</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer ml-auto">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-7 h-4 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary"></div>
+<span class="ml-2 font-label-md text-label-md text-on-surface-variant">Reasoning</span>
+</label>
+</div>
+</footer>
+<!-- Settings Drawer (Overlay) -->
+<div class="fixed inset-0 bg-black/20 z-[60] opacity-0 pointer-events-none transition-opacity duration-300" id="settings-overlay" onclick="toggleSettings()"></div>
+<aside class="fixed right-0 top-0 h-full w-80 bg-surface z-[70] translate-x-full drawer-transition shadow-xl flex flex-col border-l border-outline-variant" id="settings-drawer">
+<div class="p-container-padding flex items-center justify-between border-b border-outline-variant">
+<h2 class="font-headline-sm text-headline-sm">Settings</h2>
+<button class="p-1 hover:bg-surface-container rounded transition-colors" onclick="toggleSettings()">
+<span class="material-symbols-outlined" data-icon="close">close</span>
+</button>
+</div>
+<!-- Tab Bar -->
+<div class="flex px-2 border-b border-outline-variant overflow-x-auto no-scrollbar">
+<button class="px-4 py-3 font-label-md text-label-md text-primary border-b-2 border-primary">General</button>
+<button class="px-4 py-3 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors">Models</button>
+<button class="px-4 py-3 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors">Keys</button>
+<button class="px-4 py-3 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors">Tools</button>
+</div>
+<!-- Form Content -->
+<div class="flex-1 overflow-y-auto p-container-padding space-y-6">
+<div class="space-y-4">
+<div class="space-y-1">
+<label class="font-label-md text-label-md text-on-surface-variant">Agent Identity</label>
+<input class="w-full bg-white border border-outline-variant rounded-lg p-2 text-body-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" type="text" value="4gent Pro"/>
+</div>
+<div class="space-y-1">
+<label class="font-label-md text-label-md text-on-surface-variant">Default Behavior</label>
+<select class="w-full bg-white border border-outline-variant rounded-lg p-2 text-body-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none">
+<option>Autonomous Assistant</option>
+<option>Strictly Informational</option>
+<option>Creative Partner</option>
+</select>
+</div>
+<div class="flex items-center justify-between pt-2">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md">Desktop Notifications</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant">Alert me when tasks finish</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+</label>
+</div>
+</div>
+<div class="p-4 bg-surface-container-low rounded-xl border border-outline-variant space-y-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" data-icon="cloud_done">cloud_done</span>
+<span class="font-label-md text-label-md">Status: Connected</span>
+</div>
+<div class="w-full bg-white p-3 rounded-lg border border-outline-variant/30 flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-caps text-label-caps opacity-50 uppercase">Current Session</span>
+<span class="font-code text-code">14.2k tokens consumed</span>
+</div>
+</div>
+</div>
+</div>
+<div class="p-container-padding border-t border-outline-variant">
+<button class="w-full bg-primary text-white font-label-md py-3 rounded-lg hover:bg-primary-container transition-colors shadow-sm">Save Changes</button>
+</div>
+</aside>
+<script>
+        function toggleSettings() {
+            const drawer = document.getElementById('settings-drawer');
+            const overlay = document.getElementById('settings-overlay');
+            const isVisible = !drawer.classList.contains('translate-x-full');
+
+            if (isVisible) {
+                drawer.classList.add('translate-x-full');
+                overlay.classList.add('opacity-0', 'pointer-events-none');
+                overlay.classList.remove('opacity-100');
+            } else {
+                drawer.classList.remove('translate-x-full');
+                overlay.classList.remove('opacity-0', 'pointer-events-none');
+                overlay.classList.add('opacity-100');
+            }
+        }
+    </script>
+</body></html>

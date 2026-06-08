@@ -16,48 +16,63 @@ export function AssistantShell() {
 
   const hasMessages = chat.messages.length > 0;
   const chatErrorMessage = chat.error ? compactChatError(chat.error.message) : undefined;
+  const isAgentActive = chat.status === "submitted" || chat.status === "streaming";
 
   return (
-    <main className="relative flex h-screen w-full min-w-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="flex h-12 shrink-0 items-center justify-end gap-1 border-b px-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          onClick={() => setDrawer((current) => (current === "history" ? null : "history"))}
-          title="Conversation history"
-        >
-          <History className="size-4 text-muted-foreground" />
-        </Button>
-        {hasMessages ? (
+    <main
+      className="app-shell relative flex h-screen w-full min-w-0 flex-col overflow-hidden text-foreground"
+      data-agent-state={chat.status}
+    >
+      <header className="app-panel-header flex h-12 shrink-0 items-center justify-between px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="agent-mark grid size-7 shrink-0 place-items-center rounded-[var(--control-radius)] bg-primary shadow-[var(--shadow-control-muted)]">
+            <img src="/agent-chrome.svg" alt="" className="size-[18px]" />
+          </span>
+          <span className="truncate font-mono text-[11px] font-semibold">
+            4GENT_CORE
+          </span>
+          <span className="agent-status-orb" data-active={isAgentActive} aria-hidden="true" />
+        </div>
+        <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
             className="size-8"
-            onClick={chat.clearThread}
-            title="New chat"
+            onClick={() => setDrawer((current) => (current === "history" ? null : "history"))}
+            title="Conversation history"
           >
-            <SquarePen className="size-4 text-muted-foreground" />
+            <History className="size-4" />
           </Button>
-        ) : null}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          title="Settings"
-          onClick={() => setDrawer((current) => (current === "settings" ? null : "settings"))}
-        >
-          <MoreVertical className="size-4 text-muted-foreground" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          title="Close panel"
-          onClick={() => window.close()}
-        >
-          <PanelRightClose className="size-4 text-muted-foreground" />
-        </Button>
+          {hasMessages ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              onClick={chat.clearThread}
+              title="New chat"
+            >
+              <SquarePen className="size-4" />
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            title="Settings"
+            onClick={() => setDrawer((current) => (current === "settings" ? null : "settings"))}
+          >
+            <MoreVertical className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            title="Close panel"
+            onClick={() => window.close()}
+          >
+            <PanelRightClose className="size-4" />
+          </Button>
+        </div>
       </header>
 
       {hasMessages ? (
@@ -65,19 +80,20 @@ export function AssistantShell() {
           messages={chat.messages}
           status={chat.status}
           onToolApproval={chat.approveToolCall}
+          onBranchMessage={(messageId, text) => void chat.branchFromMessage(messageId, text)}
         />
       ) : (
         <WelcomeScreen onSelectPrompt={(prompt) => chat.setInput(prompt)} />
       )}
 
-      <section className="shrink-0 border-t bg-background p-3">
+      <section className="app-composer-band shrink-0 p-3">
         {chatErrorMessage ? (
-          <div className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="mb-2 rounded-[var(--control-radius)] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {chatErrorMessage}
           </div>
         ) : null}
         {chat.transcriptionError ? (
-          <div className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="mb-2 rounded-[var(--control-radius)] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {compactChatError(chat.transcriptionError)}
           </div>
         ) : null}
@@ -106,7 +122,7 @@ export function AssistantShell() {
           onRecordingChange={chat.setRecordingState}
           onRecordingError={chat.setTranscriptionFailure}
           onTranscribe={(audio) => void chat.transcribeAudio(audio)}
-          toolsEnabled={chat.toolSettings.mode !== "off"}
+          toolSettings={chat.toolSettings}
         />
       </section>
 
@@ -115,7 +131,7 @@ export function AssistantShell() {
           <button
             type="button"
             aria-label="Close drawer"
-            className="absolute inset-0 z-20 bg-background/50"
+            className="drawer-scrim absolute inset-0 z-20 bg-background/60 backdrop-blur-sm"
             onClick={() => setDrawer(null)}
           />
           <AssistantDrawer
@@ -148,6 +164,17 @@ export function AssistantShell() {
 }
 
 function compactChatError(message: string) {
+  if (message.includes("does not support thinking")) {
+    return "This Ollama model does not support thinking. Turn Thinking off for this model, or switch to a thinking-capable local model.";
+  }
+
+  if (
+    message.includes("thinking is enabled") &&
+    message.includes("reasoning_content")
+  ) {
+    return "Kimi/Moonshot rejected tool use while Thinking was on. Turn Thinking off in the prompt box, then retry the same request.";
+  }
+
   if (
     message.includes("components.ComponentMod.handler is not a function") ||
     message.trimStart().startsWith("<!DOCTYPE html")

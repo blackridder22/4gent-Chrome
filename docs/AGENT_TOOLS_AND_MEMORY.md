@@ -1,33 +1,61 @@
 # Agent Tools And Memory
 
-AgentChrome4 now has three agentic building blocks:
+Agent Chrome v4 now has three agentic building blocks:
 
 - Voice transcription through `POST /api/transcribe`.
-- Chrome-local personalization memory sent with chat requests only when enabled.
+- Personalization memory through either built-in Chrome-local storage
+  (`agent-chrome-mem`) or Supermemory.
 - AI SDK `ToolLoopAgent` chat streaming with tool approval support.
 
 ## Memory
 
-Memory is stored in `chrome.storage.local` under `4gent:memory:v1`.
+Memory settings are stored in `chrome.storage.local` under `agent-chrome:memory:v1`.
+The selected provider is `agent-chrome-mem` by default.
 
 ```ts
 type PersonalizationMemory = {
   enabled: boolean;
+  provider: "agent-chrome-mem" | "supermemory";
   profile: string;
   preferences: string[];
   facts: string[];
+  entries: Array<{
+    id: string;
+    kind: "profile" | "preference" | "fact" | "instruction" | "project";
+    text: string;
+    source: "user" | "assistant";
+    status: "active" | "archived";
+    confidence: number;
+    tags: string[];
+    reason: string;
+    createdAt: number;
+    updatedAt: number;
+    lastUsedAt: number;
+  }>;
+  supermemory: {
+    containerTag: string;
+    baseUrl: string;
+  };
   updatedAt: number;
 };
 ```
 
-The backend treats memory as request context only. It does not persist, merge, or
-silently update memory. The `proposeMemoryUpdate` tool is approval-gated and
-returns a proposal that the UI can later apply explicitly.
+For built-in memory, the backend treats memory as request context and operation
+intent only. The extension owns persistence. The backend exposes
+`readMemory`, `createMemory`, `updateMemory`, `deleteMemory`, and
+`mergeMemories`; write operations are approval-gated and return normalized
+operations that the extension applies to Chrome-local memory records.
+
+For Supermemory, the API key is stored separately under
+`agent-chrome:supermemory-api-key:v1` and is sent transiently as `memoryCredential`.
+The key is never included in exported memory JSON or prompt memory. The backend
+can also use `SUPERMEMORY_API_KEY` as an environment fallback. Supermemory
+enables `searchMemories`, `getProfile`, and approval-gated `addMemory`.
 
 Before sending memory to the backend, the extension compacts the request copy:
 profile is capped at 1,500 characters, preferences and facts are capped at 20
-items each, and each item is capped at 300 characters. Saved memory is not
-mutated by this compaction.
+items each, local records are capped at 50, and each item is capped at 300
+characters. Saved memory is not mutated by this compaction.
 
 ## Tools
 
@@ -37,24 +65,37 @@ Read-only tools execute automatically:
 - `summarizeCurrentPageContext`
 - `searchOpenTabs`
 - `readMemory`
+- `searchMemories`
+- `getProfile`
 
 Action tools require approval:
 
-- `proposeMemoryUpdate`
+- `createMemory`
+- `updateMemory`
+- `deleteMemory`
+- `mergeMemories`
+- `addMemory`
 - `createImage`
 - `createVideo`
 - `openUrlOrNavigate`
 - `copyToClipboard`
 
-Image, video, navigation, and clipboard tools currently return structured
-placeholders or client-execution instructions. This establishes the approval and
-streaming path before wiring provider-specific media generation or browser
+`createImage` is wired to AI SDK `generateImage` with OpenAI or Google image
+models. It uses `IMAGE_MODEL_ID` or `IMAGE_MODEL` when configured, otherwise it
+falls back to OpenAI `gpt-image-1` or Google `imagen-4.0-generate-001` when the
+request carries a Google image credential. Generated image data is shown live in
+the side panel and stripped from persisted chat history.
+
+Video, navigation, and clipboard tools currently return structured placeholders
+or client-execution instructions. This establishes the approval and streaming
+path before wiring provider-specific video generation or non-Chrome browser
 mutation behavior.
 
 The extension chooses the active tool set per request:
 
-- `auto`: cloud models receive the default read-only/memory tool set, plus a
-  slash-selected tool when present. Ollama receives only the slash-selected tool.
+- `auto`: cloud and Ollama models receive the default read-only/memory tool set,
+  plus a slash-selected tool when present. `createImage` is also sent when the
+  user clearly asks to create or generate an image.
 - `slash-only`: only the matching slash command tool is sent.
 - `off`: no tools are sent.
 

@@ -5,59 +5,122 @@ import {
   getToolName,
   isToolUIPart,
   lastAssistantMessageIsCompleteWithApprovalResponses,
+  lastAssistantMessageIsCompleteWithToolCalls,
   type FileUIPart,
   type UIMessage,
 } from "ai";
 import {
+  chromeAgentToolMetadata,
   defaultToolSettings,
   getDefaultReasoningEffort,
+  getReasoningCapability,
   getReasoningEffortsForModel,
   defaultModelId,
   defaultToolPolicy,
   isModelId,
+  isChromeAgentToolName,
   isOllamaModelId,
   type BrowserContextPayload,
   type ChatRequest,
+  type ChromeAgentToolName,
   type ModelId,
   type PersonalizationMemory,
+  type ProviderCredential,
   type QuickActionId,
   type ReasoningEffort,
   type ToolSettings,
   type TranscriptionResponse,
-} from "@4gent/shared";
+} from "@agent-chrome/shared";
 import {
   chatEndpoint,
+  consoleLogEndpoint,
   defaultApiUrl,
   titleEndpoint,
   transcriptionEndpoint,
 } from "@/lib/api";
 import {
-  applyMemoryProposal,
+  executeChromeAgentTool,
+  setChromeAgentActivity,
+} from "@/lib/chrome-messaging";
+import {
+  applyMemoryToolOutput,
   compactMemoryForRequest,
+  getSupermemoryCredential,
   getMemorySettings,
   MEMORY_STORAGE_KEY,
+  SUPERMEMORY_API_KEY_STORAGE_KEY,
 } from "@/lib/memory";
 import {
   sanitizeMessagesForStorage,
+  sanitizeMessagesForRequest,
   sanitizeSessionForStorage,
   sanitizeSessionsForStorage,
 } from "@/lib/message-storage";
 import { getProviderCredentialForModel, getProviderKey } from "@/lib/provider-keys";
+import { getWebToolCredentialsForRequest } from "@/lib/web-provider-keys";
 import {
   getActiveToolsForRequest,
   getToolSettings,
+  isChromeToolRequest,
+  mentionsChromeControl,
   saveToolSettings,
   TOOL_SETTINGS_STORAGE_KEY,
 } from "@/lib/tools";
+import {
+  getMigratedStorageValues,
+  legacyStorageKey,
+  storageKey,
+} from "@/lib/storage-keys";
 
 const STORAGE_KEYS = {
-  messages: "4gent:messages",
-  modelId: "4gent:model-id:v2",
-  legacyModelId: "4gent:model-id",
-  reasoningEffort: "4gent:reasoning-effort:v1",
-  apiUrl: "4gent:api-url",
-  sessions: "4gent:sessions",
-  currentThreadId: "4gent:current-thread-id",
+  messages: storageKey("messages"),
+  modelId: storageKey("model-id:v2"),
+  legacyModelId: storageKey("model-id"),
+  reasoningEffort: storageKey("reasoning-effort:v1"),
+  apiUrl: storageKey("api-url"),
+  sessions: storageKey("sessions"),
+  currentThreadId: storageKey("current-thread-id"),
+} as const;
+
+const LEGACY_STORAGE_KEYS = {
+  messages: legacyStorageKey("messages"),
+  modelId: legacyStorageKey("model-id:v2"),
+  legacyModelId: legacyStorageKey("model-id"),
+  reasoningEffort: legacyStorageKey("reasoning-effort:v1"),
+  apiUrl: legacyStorageKey("api-url"),
+  sessions: legacyStorageKey("sessions"),
+  currentThreadId: legacyStorageKey("current-thread-id"),
+} as const;
+
+const MIGRATED_STORAGE_KEYS = {
+  messages: {
+    key: STORAGE_KEYS.messages,
+    legacyKey: LEGACY_STORAGE_KEYS.messages,
+  },
+  modelId: {
+    key: STORAGE_KEYS.modelId,
+    legacyKey: LEGACY_STORAGE_KEYS.modelId,
+  },
+  legacyModelId: {
+    key: STORAGE_KEYS.legacyModelId,
+    legacyKey: LEGACY_STORAGE_KEYS.legacyModelId,
+  },
+  reasoningEffort: {
+    key: STORAGE_KEYS.reasoningEffort,
+    legacyKey: LEGACY_STORAGE_KEYS.reasoningEffort,
+  },
+  apiUrl: {
+    key: STORAGE_KEYS.apiUrl,
+    legacyKey: LEGACY_STORAGE_KEYS.apiUrl,
+  },
+  sessions: {
+    key: STORAGE_KEYS.sessions,
+    legacyKey: LEGACY_STORAGE_KEYS.sessions,
+  },
+  currentThreadId: {
+    key: STORAGE_KEYS.currentThreadId,
+    legacyKey: LEGACY_STORAGE_KEYS.currentThreadId,
+  },
 } as const;
 
 export type ChatSession = {
@@ -92,49 +155,74 @@ export function useSidebarChat(context?: BrowserContextPayload) {
   const [transcriptionError, setTranscriptionError] = useState<string>();
   const appliedMemoryToolCallIds = useRef<Set<string>>(new Set());
   const lastChatRequestBodyRef = useRef<ChatRequestMetadata | undefined>(undefined);
+  const chatRef = useRef<ReturnType<typeof useChat> | null>(null);
+  const chromeAgentActivityActiveRef = useRef(false);
 
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
         api: chatEndpoint(apiUrl),
         fetch: createChatFetch(apiUrl),
+        prepareSendMessagesRequest: ({
+          id,
+          messages,
+          body,
+          headers,
+          credentials,
+          trigger,
+          messageId,
+        }) => ({
+          body: {
+            ...body,
+            id,
+            messages: sanitizeMessagesForRequest(messages),
+            trigger,
+            messageId,
+          },
+          headers,
+          credentials,
+        }),
       }),
     [apiUrl],
   );
 
   const chat = useChat({
     transport,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    sendAutomaticallyWhen: ({ messages }) =>
+      lastAssistantMessageIsCompleteWithApprovalResponses({ messages }) ||
+      lastAssistantMessageIsCompleteWithToolCalls({ messages }),
+    onToolCall: ({ toolCall }) => {
+      handleClientToolCall(toolCall as ClientToolCall);
+    },
     onFinish: ({ messages }) => {
       void chrome.storage.local.set({
         [STORAGE_KEYS.messages]: sanitizeMessagesForStorage(messages),
       });
       void persistSession(currentThreadId, messages);
+      if (shouldReleaseChromeActivity(messages)) {
+        void releaseChromeAgentActivity();
+      }
+    },
+    onError: () => {
+      void releaseChromeAgentActivity();
     },
   });
+  chatRef.current = chat;
 
   useEffect(() => {
     void getMemorySettings().then(setMemory);
     void getToolSettings().then(setToolSettingsState);
-    chrome.storage.local
-      .get([
-        STORAGE_KEYS.messages,
-        STORAGE_KEYS.modelId,
-        STORAGE_KEYS.legacyModelId,
-        STORAGE_KEYS.reasoningEffort,
-        STORAGE_KEYS.apiUrl,
-        STORAGE_KEYS.sessions,
-        STORAGE_KEYS.currentThreadId,
-      ])
+    getMigratedStorageValues(MIGRATED_STORAGE_KEYS)
       .then((stored) => {
-        const storedMessages = stored[STORAGE_KEYS.messages] as UIMessage[] | undefined;
-        const storedModelId = stored[STORAGE_KEYS.modelId] as unknown;
-        const storedReasoningEffort = stored[STORAGE_KEYS.reasoningEffort] as
+        const storedMessages = stored.messages.value as UIMessage[] | undefined;
+        const storedModelId = (stored.modelId.value ??
+          stored.legacyModelId.value) as unknown;
+        const storedReasoningEffort = stored.reasoningEffort.value as
           | ReasoningEffort
           | undefined;
-        const storedApiUrl = stored[STORAGE_KEYS.apiUrl] as string | undefined;
-        const storedSessions = stored[STORAGE_KEYS.sessions] as ChatSession[] | undefined;
-        const storedThreadId = stored[STORAGE_KEYS.currentThreadId] as string | undefined;
+        const storedApiUrl = stored.apiUrl.value as string | undefined;
+        const storedSessions = stored.sessions.value as ChatSession[] | undefined;
+        const storedThreadId = stored.currentThreadId.value as string | undefined;
 
         if (storedMessages?.length) {
           chat.setMessages(sanitizeMessagesForStorage(storedMessages));
@@ -151,7 +239,10 @@ export function useSidebarChat(context?: BrowserContextPayload) {
           );
         }
 
-        void chrome.storage.local.remove(STORAGE_KEYS.legacyModelId);
+        void chrome.storage.local.remove([
+          STORAGE_KEYS.legacyModelId,
+          LEGACY_STORAGE_KEYS.legacyModelId,
+        ]);
 
         if (storedApiUrl) {
           setApiUrlState(storedApiUrl);
@@ -179,6 +270,10 @@ export function useSidebarChat(context?: BrowserContextPayload) {
       }
 
       if (changes[MEMORY_STORAGE_KEY]) {
+        void getMemorySettings().then(setMemory);
+      }
+
+      if (changes[SUPERMEMORY_API_KEY_STORAGE_KEY]) {
         void getMemorySettings().then(setMemory);
       }
 
@@ -271,6 +366,7 @@ export function useSidebarChat(context?: BrowserContextPayload) {
       },
     );
 
+    upsertPendingSessionTitle(currentThreadId, messageText, chat.messages);
     setInput("");
     setFiles([]);
     setQuickActionId(undefined);
@@ -285,6 +381,52 @@ export function useSidebarChat(context?: BrowserContextPayload) {
         body: lastChatRequestBodyRef.current ?? (await createChatBody(quickActionId, input)),
       },
     });
+  };
+
+  const branchFromMessage = async (messageId: string, nextText: string) => {
+    const text = nextText.trim();
+    const messageIndex = chat.messages.findIndex((message) => message.id === messageId);
+    const message = chat.messages[messageIndex];
+
+    if (
+      !text ||
+      messageIndex === -1 ||
+      message?.role !== "user" ||
+      chat.status === "streaming" ||
+      chat.status === "submitted"
+    ) {
+      return;
+    }
+
+    if (chat.messages.length > 0) {
+      await persistSession(currentThreadId, chat.messages);
+    }
+
+    const history = chat.messages.slice(0, messageIndex);
+    const nextThreadId = createId();
+    const body = await createChatBody(undefined, text);
+    lastChatRequestBodyRef.current = body;
+
+    setCurrentThreadId(nextThreadId);
+    chat.setMessages(history);
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.currentThreadId]: nextThreadId,
+      [STORAGE_KEYS.messages]: sanitizeMessagesForStorage(history),
+    });
+
+    chat.sendMessage(
+      {
+        text,
+      },
+      {
+        body,
+      },
+    );
+
+    upsertPendingSessionTitle(nextThreadId, text, history);
+    setInput("");
+    setFiles([]);
+    setQuickActionId(undefined);
   };
 
   const transcribeAudio = async (audio: Blob) => {
@@ -343,6 +485,8 @@ export function useSidebarChat(context?: BrowserContextPayload) {
   };
 
   const clearThread = () => {
+    void releaseChromeAgentActivity();
+
     if (chat.messages.length > 0) {
       void persistSession(currentThreadId, chat.messages);
     }
@@ -357,6 +501,8 @@ export function useSidebarChat(context?: BrowserContextPayload) {
   };
 
   const loadSession = (sessionId: string) => {
+    void releaseChromeAgentActivity();
+
     const session = sessions.find((item) => item.id === sessionId);
 
     if (!session) {
@@ -384,28 +530,58 @@ export function useSidebarChat(context?: BrowserContextPayload) {
       return;
     }
 
+    const provisionalSession = sanitizeSessionForStorage({
+      id: threadId,
+      title: titleFromMessages(messages),
+      updatedAt: Date.now(),
+      messages,
+    });
+    upsertSession(provisionalSession);
+
     const title = await generateConversationTitle({
       apiUrl,
       modelId,
       messages,
     });
 
-    const nextSession = sanitizeSessionForStorage({
+    upsertSession(sanitizeSessionForStorage({
       id: threadId,
       title,
       updatedAt: Date.now(),
       messages,
-    });
+    }));
+  };
 
+  const upsertSession = (nextSession: ChatSession) => {
     setSessions((current) => {
       const nextSessions = sanitizeSessionsForStorage([
         nextSession,
-        ...current.filter((session) => session.id !== threadId),
+        ...current.filter((session) => session.id !== nextSession.id),
       ]);
 
       void chrome.storage.local.set({ [STORAGE_KEYS.sessions]: nextSessions });
       return nextSessions;
     });
+  };
+
+  const upsertPendingSessionTitle = (
+    threadId: string,
+    text: string,
+    messages: UIMessage[],
+  ) => {
+    const nextSession = sanitizeSessionForStorage({
+      id: threadId,
+      title: compactConversationTitle(text),
+      updatedAt: Date.now(),
+      messages,
+    });
+
+    upsertSession(nextSession);
+  };
+
+  const stopChat = () => {
+    void releaseChromeAgentActivity();
+    chat.stop();
   };
 
   return {
@@ -435,10 +611,12 @@ export function useSidebarChat(context?: BrowserContextPayload) {
     setTranscriptionFailure,
     transcribeAudio,
     approveToolCall,
+    branchFromMessage,
     loadSession,
     deleteSession,
     send,
     clearThread,
+    stop: stopChat,
   };
 
   async function createChatBody(
@@ -450,21 +628,80 @@ export function useSidebarChat(context?: BrowserContextPayload) {
     const requestMemory = latestMemory.enabled
       ? compactMemoryForRequest(latestMemory)
       : undefined;
+    const memoryCredential =
+      latestMemory.enabled && latestMemory.provider === "supermemory"
+        ? await getSupermemoryCredential()
+        : undefined;
+    const chromeToolWorkflowPreferred = isChromeToolRequest(inputText);
+    const chromeToolsAvailable =
+      toolSettings.mode !== "off" &&
+      toolSettings.chromeTools.enabled &&
+      (toolSettings.mode === "auto" || chromeToolWorkflowPreferred);
+    const activeTools = getActiveToolsForRequest({
+      inputText,
+      modelId,
+      toolMode: toolSettings.mode,
+      chromeToolSettings: toolSettings.chromeTools,
+      webToolSettings: toolSettings.webTools,
+      memoryProvider: requestMemory?.provider ?? "agent-chrome-mem",
+    });
+    const imageCredential = activeTools.includes("createImage")
+      ? await getImageCredentialForRequest()
+      : undefined;
+    const effectiveReasoningEffort = getEffectiveReasoningEffort({
+      modelId,
+      reasoningEffort,
+    });
 
     return {
       modelId,
+      currentDateTime: getCurrentDateTime(),
       context,
       quickActionId: activeQuickActionId,
       credential,
+      imageCredential,
+      webToolCredentials: activeTools.some((tool) =>
+        tool === "webSearch" || tool === "webExtract",
+      )
+        ? await getWebToolCredentialsForRequest()
+        : undefined,
+      webToolSettings: toolSettings.webTools,
       memory: requestMemory,
-      toolPolicy: defaultToolPolicy,
-      activeTools: getActiveToolsForRequest({
-        inputText,
-        modelId,
-        toolMode: toolSettings.mode,
-      }),
-      reasoningEffort,
+      memoryCredential,
+      toolPolicy: {
+        ...defaultToolPolicy,
+        chromeToolApprovalMode: toolSettings.chromeTools.approvalMode,
+      },
+      activeTools,
+      reasoningEffort: effectiveReasoningEffort,
+      chromeToolsRequested: mentionsChromeControl(inputText),
+      chromeToolsAvailable,
+      chromeToolWorkflowPreferred,
     };
+  }
+
+  async function getImageCredentialForRequest(): Promise<
+    ProviderCredential | undefined
+  > {
+    const openAiKey = await getProviderKey("openai");
+    if (openAiKey) {
+      return {
+        provider: "openai",
+        apiKey: openAiKey,
+        source: "chrome-storage",
+      };
+    }
+
+    const googleKey = await getProviderKey("google");
+    if (googleKey) {
+      return {
+        provider: "google",
+        apiKey: googleKey,
+        source: "chrome-storage",
+      };
+    }
+
+    return undefined;
   }
 
   async function applyCompletedMemoryToolCalls() {
@@ -476,54 +713,308 @@ export function useSidebarChat(context?: BrowserContextPayload) {
       for (const part of message.parts) {
         if (
           !isToolUIPart(part) ||
-          getToolName(part) !== "proposeMemoryUpdate" ||
+          !isLocalMemoryMutationTool(getToolName(part)) ||
           part.state !== "output-available" ||
           appliedMemoryToolCallIds.current.has(part.toolCallId)
         ) {
           continue;
         }
 
-        const proposal = normalizeMemoryProposalOutput(part.output);
+        const nextMemory = await applyMemoryToolOutput(memory, part.output);
 
-        if (!proposal) {
+        if (!nextMemory) {
           appliedMemoryToolCallIds.current.add(part.toolCallId);
           continue;
         }
 
         appliedMemoryToolCallIds.current.add(part.toolCallId);
-        const nextMemory = await applyMemoryProposal(memory, proposal);
         setMemory(nextMemory);
       }
     }
   }
+
+  function handleClientToolCall(toolCall: ClientToolCall) {
+    if (toolCall.dynamic || !isChromeAgentToolName(toolCall.toolName)) {
+      return;
+    }
+
+    const chatApi = chatRef.current;
+    if (!chatApi) {
+      return;
+    }
+
+    void runChromeToolCall(toolCall.toolName, toolCall.toolCallId, toolCall.input);
+  }
+
+  async function runChromeToolCall(
+    toolName: ChromeAgentToolName,
+    toolCallId: string,
+    toolInput: unknown,
+  ) {
+    const startedAt = Date.now();
+    const chatApi = chatRef.current;
+    if (!chatApi) {
+      return;
+    }
+
+    const addToolOutput = chatApi.addToolOutput as (args: {
+      tool: string;
+      toolCallId: string;
+      output?: unknown;
+      state?: "output-error";
+      errorText?: string;
+      options?: { body?: ChatRequestMetadata };
+    }) => void;
+
+    if (!toolSettings.chromeTools.enabled || toolSettings.mode === "off") {
+      void reportClientConsoleLog(apiUrl, "warn", "Chrome tool unavailable", {
+        toolName,
+        toolCallId,
+      });
+      addToolOutput({
+        tool: toolName,
+        toolCallId,
+        output: {
+          ok: false,
+          toolName,
+          status: "unsupported",
+          message: "Chrome tools are disabled. Enable them in Settings > Tools.",
+          recoverable: false,
+        },
+        options: { body: lastChatRequestBodyRef.current },
+      });
+      return;
+    }
+
+    void reportClientConsoleLog(apiUrl, "info", "Chrome tool started", {
+      toolName,
+      toolCallId,
+      input: describeToolInputForLog(toolInput),
+    });
+
+    if (
+      toolSettings.chromeTools.approvalMode === "approval-required" &&
+      !globalThis.confirm(`Allow Agent Chrome to ${getChromeToolLabel(toolName)}?`)
+    ) {
+      void reportClientConsoleLog(apiUrl, "warn", "Chrome tool denied", {
+        toolName,
+        toolCallId,
+        durationMs: Date.now() - startedAt,
+      });
+      addToolOutput({
+        tool: toolName,
+        toolCallId,
+        output: {
+          ok: false,
+          toolName,
+          status: "denied",
+          message: "Chrome tool denied by user.",
+        },
+        options: { body: lastChatRequestBodyRef.current },
+      });
+      return;
+    }
+
+    try {
+      await holdChromeAgentActivity();
+      const result = await executeChromeAgentTool({
+        toolName,
+        toolCallId,
+        input: toolInput,
+        approvalMode: toolSettings.chromeTools.approvalMode,
+        followAgentTab: toolSettings.chromeTools.followAgentTab,
+      });
+
+      if (result.ok) {
+        void reportClientConsoleLog(apiUrl, "info", "Chrome tool completed", {
+          toolName,
+          toolCallId,
+          status: result.status,
+          durationMs: Date.now() - startedAt,
+        });
+        addToolOutput({
+          tool: toolName,
+          toolCallId,
+          output: result,
+          options: { body: lastChatRequestBodyRef.current },
+        });
+      } else {
+        void reportClientConsoleLog(apiUrl, "error", "Chrome tool failed", {
+          toolName,
+          toolCallId,
+          status: result.status,
+          message: result.message,
+          durationMs: Date.now() - startedAt,
+        });
+        addToolOutput({
+          tool: toolName,
+          toolCallId,
+          output: {
+            ...result,
+            recoverable: true,
+          },
+          options: { body: lastChatRequestBodyRef.current },
+        });
+      }
+    } catch (error) {
+      void reportClientConsoleLog(apiUrl, "error", "Chrome tool failed", {
+        toolName,
+        toolCallId,
+        message: error instanceof Error ? error.message : "Chrome tool failed.",
+        durationMs: Date.now() - startedAt,
+      });
+      addToolOutput({
+        tool: toolName,
+        toolCallId,
+        state: "output-error",
+        errorText: error instanceof Error ? error.message : "Chrome tool failed.",
+        options: { body: lastChatRequestBodyRef.current },
+      });
+    }
+  }
+
+  async function holdChromeAgentActivity() {
+    if (chromeAgentActivityActiveRef.current) {
+      return;
+    }
+
+    try {
+      await setChromeAgentActivity(true);
+      chromeAgentActivityActiveRef.current = true;
+    } catch {
+      // The tool call can still run; the shimmer is a visibility aid.
+    }
+  }
+
+  async function releaseChromeAgentActivity() {
+    if (!chromeAgentActivityActiveRef.current) {
+      return;
+    }
+
+    chromeAgentActivityActiveRef.current = false;
+    await setChromeAgentActivity(false).catch(() => undefined);
+  }
 }
 
-function normalizeMemoryProposalOutput(output: unknown) {
-  if (!output || typeof output !== "object") {
+function getEffectiveReasoningEffort({
+  modelId,
+  reasoningEffort,
+}: {
+  modelId: ModelId;
+  reasoningEffort: ReasoningEffort | undefined;
+}) {
+  if (!reasoningEffort) {
     return undefined;
   }
 
-  const proposal = (output as { proposal?: unknown }).proposal;
-
-  if (!proposal || typeof proposal !== "object") {
+  const capability = getReasoningCapability(modelId);
+  if (capability.kind === "none" || !capability.options.includes(reasoningEffort)) {
     return undefined;
   }
 
-  const rawProposal = proposal as {
-    profile?: unknown;
-    preferences?: unknown;
-    facts?: unknown;
-  };
+  return reasoningEffort;
+}
+
+function getCurrentDateTime() {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
 
   return {
-    profile: typeof rawProposal.profile === "string" ? rawProposal.profile : undefined,
-    preferences: Array.isArray(rawProposal.preferences)
-      ? rawProposal.preferences.filter((item): item is string => typeof item === "string")
-      : undefined,
-    facts: Array.isArray(rawProposal.facts)
-      ? rawProposal.facts.filter((item): item is string => typeof item === "string")
-      : undefined,
+    date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+    time: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+    weekday: new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(now),
   };
+}
+
+type ClientToolCall = {
+  dynamic?: boolean;
+  toolName: string;
+  toolCallId: string;
+  input: unknown;
+};
+
+function getChromeToolLabel(toolName: ChromeAgentToolName) {
+  return (
+    chromeAgentToolMetadata.find((tool) => tool.name === toolName)?.label ??
+    toolName.replace(/_/g, " ")
+  );
+}
+
+function shouldReleaseChromeActivity(messages: UIMessage[]) {
+  const lastAssistantMessage = [...messages]
+    .reverse()
+    .find((message) => message.role === "assistant");
+
+  if (!lastAssistantMessage) {
+    return true;
+  }
+
+  let lastChromeToolIndex = -1;
+  let lastTextIndex = -1;
+
+  lastAssistantMessage.parts.forEach((part, index) => {
+    if (part.type === "text" && part.text.trim()) {
+      lastTextIndex = index;
+      return;
+    }
+
+    if (isToolUIPart(part) && isChromeAgentToolName(getToolName(part))) {
+      lastChromeToolIndex = index;
+    }
+  });
+
+  return lastChromeToolIndex === -1 || lastTextIndex > lastChromeToolIndex;
+}
+
+async function reportClientConsoleLog(
+  apiUrl: string,
+  level: "info" | "warn" | "error",
+  message: string,
+  data: Record<string, unknown>,
+) {
+  try {
+    await fetch(consoleLogEndpoint(apiUrl), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        level,
+        message,
+        data,
+        source: "extension",
+      }),
+    });
+  } catch {
+    // Logging should never block the chat or tool loop.
+  }
+}
+
+function describeToolInputForLog(input: unknown) {
+  return {
+    keys:
+      input && typeof input === "object" && !Array.isArray(input)
+        ? Object.keys(input as Record<string, unknown>).sort()
+        : [],
+    approxSize: approximateJsonSize(input),
+  };
+}
+
+function approximateJsonSize(value: unknown) {
+  try {
+    return JSON.stringify(value)?.length ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+function isLocalMemoryMutationTool(toolName: string) {
+  return (
+    toolName === "createMemory" ||
+    toolName === "updateMemory" ||
+    toolName === "deleteMemory" ||
+    toolName === "mergeMemories"
+  );
 }
 
 function createId() {

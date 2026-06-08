@@ -1,4 +1,9 @@
-import { isToolUIPart, type UIMessage, type UIMessagePart } from "ai";
+import {
+  getToolName,
+  isToolUIPart,
+  type UIMessage,
+  type UIMessagePart,
+} from "ai";
 import type { ChatSession } from "@/hooks/useSidebarChat";
 
 const MAX_STORED_MESSAGES = 30;
@@ -7,6 +12,12 @@ const MAX_ASSISTANT_TEXT = 20_000;
 const MAX_USER_TEXT = 8_000;
 const MAX_SAFE_TOOL_OUTPUT = 500;
 const MAX_ERROR_TEXT = 800;
+const noInputToolNames = new Set([
+  "getCurrentBrowserContext",
+  "summarizeCurrentPageContext",
+  "readMemory",
+  "list_pages",
+]);
 
 export function sanitizeMessagesForStorage(messages: UIMessage[]): UIMessage[] {
   return messages.slice(-MAX_STORED_MESSAGES).map((message) => ({
@@ -26,6 +37,24 @@ export function sanitizeSessionForStorage(session: ChatSession): ChatSession {
 
 export function sanitizeSessionsForStorage(sessions: ChatSession[]): ChatSession[] {
   return sessions.slice(0, MAX_STORED_SESSIONS).map(sanitizeSessionForStorage);
+}
+
+export function sanitizeMessagesForRequest(messages: UIMessage[]): UIMessage[] {
+  const lastMessageIndex = messages.length - 1;
+
+  return messages
+    .map((message, index) => {
+      const keepCurrentToolTurn =
+        index === lastMessageIndex && message.role === "assistant";
+
+      return {
+        ...message,
+        parts: message.parts
+          .map((part) => sanitizePartForRequest(part, keepCurrentToolTurn))
+          .filter((part): part is UIMessagePart<any, any> => Boolean(part)),
+      };
+    })
+    .filter((message) => message.role === "user" || message.parts.length > 0);
 }
 
 function sanitizePartForStorage(
@@ -75,6 +104,32 @@ function sanitizePartForStorage(
   }
 
   return part;
+}
+
+function sanitizePartForRequest(
+  part: UIMessagePart<any, any>,
+  keepCurrentToolTurn: boolean,
+): UIMessagePart<any, any> | undefined {
+  if (!isToolUIPart(part)) {
+    return part;
+  }
+
+  if (!keepCurrentToolTurn) {
+    return undefined;
+  }
+
+  const sanitizedPart = { ...part } as Record<string, unknown>;
+  const toolName = getToolName(part);
+
+  if (sanitizedPart.input === undefined) {
+    if (!noInputToolNames.has(toolName)) {
+      return undefined;
+    }
+
+    sanitizedPart.input = {};
+  }
+
+  return sanitizedPart as UIMessagePart<any, any>;
 }
 
 function truncateText(text: string, maxLength: number) {

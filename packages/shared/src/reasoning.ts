@@ -54,6 +54,32 @@ export function getReasoningCapability(modelId: ModelId): ReasoningCapability {
     };
   }
 
+  if (provider === "deepseek") {
+    if (!/reason|r1|thinking|v4/.test(nativeModelName)) {
+      return noReasoningCapability;
+    }
+
+    const options: ReasoningEffort[] = ["low", "medium", "high", "xhigh", "max"];
+
+    return {
+      kind: "effort",
+      options,
+      defaultEffort: defaultEffortFromOptions(options),
+    };
+  }
+
+  if (provider === "mistral") {
+    if (!/magistral|reasoning|mistral-medium-3\.5|mistral-small/.test(nativeModelName)) {
+      return noReasoningCapability;
+    }
+
+    return {
+      kind: "toggle",
+      options: ["medium"],
+      defaultEffort: "medium",
+    };
+  }
+
   if (provider === "anthropic") {
     if (!/claude-(sonnet|opus|haiku)-4/.test(nativeModelName)) {
       return noReasoningCapability;
@@ -99,7 +125,7 @@ export function getReasoningCapability(modelId: ModelId): ReasoningCapability {
   }
 
   if (provider === "moonshotai") {
-    if (!/thinking|reasoning/.test(nativeModelName)) {
+    if (!/kimi|thinking|reasoning/.test(nativeModelName)) {
       return noReasoningCapability;
     }
 

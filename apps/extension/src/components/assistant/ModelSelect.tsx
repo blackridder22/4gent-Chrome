@@ -2,15 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import {
   defaultModelId,
   getReasoningCapability,
+  isCloudProvider,
   isModelId,
   isOllamaModelId,
   models,
-  type CloudProvider,
   type ModelId,
   type ModelOption,
   type ModelProvider,
   type ProviderApiKeys,
-} from "@4gent/shared";
+} from "@agent-chrome/shared";
 import {
   ModelSelector,
   ModelSelectorContent,
@@ -39,6 +39,8 @@ type ModelsResponse = {
 const providerLabels: Record<ModelProvider, string> = {
   ollama: "Ollama",
   openai: "OpenAI",
+  deepseek: "DeepSeek",
+  mistral: "Mistral",
   google: "Google",
   anthropic: "Anthropic",
   perplexity: "Perplexity",
@@ -49,6 +51,8 @@ const providerLabels: Record<ModelProvider, string> = {
 const providerOrder: ModelProvider[] = [
   "ollama",
   "openai",
+  "deepseek",
+  "mistral",
   "google",
   "anthropic",
   "perplexity",
@@ -59,6 +63,8 @@ const providerOrder: ModelProvider[] = [
 const providerLogo: Record<ModelProvider, string> = {
   ollama: "/Logo/provider-logo/ollama.svg",
   openai: "/Logo/provider-logo/openai.svg",
+  deepseek: "/Logo/provider-logo/deepseek.svg",
+  mistral: "/Logo/provider-logo/mistral.svg",
   google: "/Logo/provider-logo/google.svg",
   anthropic: "/Logo/provider-logo/anthropic.svg",
   perplexity: "/Logo/provider-logo/perplexity.svg",
@@ -175,7 +181,7 @@ export function ModelSelect({
       <ModelSelectorTrigger asChild>
         <button
           type="button"
-          className="model-select-trigger flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="model-select-trigger control-compact flex h-7 min-w-0 flex-1 items-center gap-1.5 px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           title={displayModel?.label ?? "Select a model"}
           aria-label="Select model"
         >
@@ -196,7 +202,7 @@ export function ModelSelect({
           ) : null}
         </button>
       </ModelSelectorTrigger>
-      <ModelSelectorContent className="max-w-[calc(100%-1.5rem)] sm:max-w-sm">
+      <ModelSelectorContent className="surface-raised max-w-[calc(100%-1.5rem)] rounded-[var(--surface-radius)] sm:max-w-sm">
         <ModelSelectorInput placeholder="Search models..." />
         <ModelSelectorList>
           <ModelSelectorEmpty>No models found.</ModelSelectorEmpty>
@@ -269,10 +275,13 @@ function isModelEnabled(model: BackendModelOption, localProviderKeys: ProviderAp
     return model.installed !== false;
   }
 
+  if (!isCloudProvider(model.provider)) {
+    return model.installed !== false && model.configured !== false;
+  }
+
   return (
     model.installed !== false &&
-    (model.configured !== false ||
-      Boolean(localProviderKeys[model.provider as CloudProvider]))
+    (model.configured !== false || Boolean(localProviderKeys[model.provider]))
   );
 }
 
@@ -286,10 +295,15 @@ function getDisabledReason(
       : undefined;
   }
 
-  if (
-    model.configured === false &&
-    !localProviderKeys[model.provider as CloudProvider]
-  ) {
+  if (!isCloudProvider(model.provider)) {
+    if (model.installed === false) {
+      return "Provider is not installed locally";
+    }
+
+    return undefined;
+  }
+
+  if (model.configured === false && !localProviderKeys[model.provider]) {
     return "Missing API key";
   }
 

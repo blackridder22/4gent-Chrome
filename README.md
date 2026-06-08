@@ -1,6 +1,6 @@
-# 4gent Chrome
+# Agent Chrome
 
-Monorepo for the 4gent Chrome side panel extension and its external AI backend.
+Monorepo for Agent Chrome v4, publicly branded as 4gent in this release, and its external AI backend.
 
 ## Backend Lane
 
@@ -75,7 +75,7 @@ The side panel should call `POST /api/chat` with AI SDK `messages` plus optional
     "enabled": true,
     "profile": "Prefer concise technical answers.",
     "preferences": ["Use TypeScript examples"],
-    "facts": ["I am building AgentChrome4"],
+    "facts": ["I am building Agent Chrome v4"],
     "updatedAt": 1766600000000
   },
   "toolPolicy": {

@@ -7,11 +7,11 @@ const workspaceRoot = path.resolve(dirname, "../..");
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: workspaceRoot,
-  transpilePackages: ["@4gent/shared"],
+  transpilePackages: ["@agent-chrome/shared"],
   turbopack: {
     root: workspaceRoot,
     resolveAlias: {
-      "@4gent/shared": "./packages/shared/src/index.ts",
+      "@agent-chrome/shared": "./packages/shared/src/index.ts",
     },
   },
 };

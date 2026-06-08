@@ -6,11 +6,16 @@ import {
   type UIMessage,
   type UIMessagePart,
 } from "ai";
+import { useState, type ReactNode } from "react";
 import {
   Ban,
+  Check,
   CheckCircle2,
   Clock3,
+  Copy,
+  Pencil,
   Wrench,
+  X,
   XCircle,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
@@ -42,7 +47,12 @@ import {
   ReasoningTrigger,
 } from "@/components/ai-elements/reasoning";
 import { Tool, ToolContent, ToolHeader } from "@/components/ai-elements/tool";
-import { agentToolMetadata } from "@4gent/shared";
+import {
+  agentToolMetadata,
+  chromeAgentToolMetadata,
+  isChromeAgentToolName,
+  supermemoryAgentToolMetadata,
+} from "@agent-chrome/shared";
 import { cn } from "@/lib/utils";
 
 type TextRenderPart = {
@@ -53,7 +63,11 @@ type TextRenderPart = {
 const dangerousToolLabels: Record<string, string> = {
   openUrlOrNavigate: "Open a browser URL",
   copyToClipboard: "Copy text to clipboard",
-  proposeMemoryUpdate: "Update local memory",
+  createMemory: "Create local memory",
+  updateMemory: "Edit local memory",
+  deleteMemory: "Delete local memory",
+  mergeMemories: "Merge local memories",
+  addMemory: "Save memory",
   createImage: "Create an image",
   createVideo: "Create a video",
 };
@@ -63,20 +77,44 @@ const readOnlyToolNames = new Set([
   "summarizeCurrentPageContext",
   "searchOpenTabs",
   "readMemory",
+  "searchMemories",
+  "getProfile",
+  "loadSkill",
+  "take_snapshot",
+  "list_pages",
+  "wait_for",
 ]);
 
 export function MessageBubble({
   message,
   isLastMessage,
   isStreaming,
+  canBranch,
   onToolApproval,
+  onBranchMessage,
 }: {
   message: UIMessage;
   isLastMessage: boolean;
   isStreaming: boolean;
+  canBranch: boolean;
   onToolApproval: (id: string, approved: boolean, reason?: string) => void;
+  onBranchMessage: (messageId: string, text: string) => void;
 }) {
   const isUser = message.role === "user";
+  const markdownText = messageToMarkdown(message);
+  const [copied, setCopied] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(markdownText);
+
+  const copyMessage = async () => {
+    if (!markdownText.trim()) {
+      return;
+    }
+
+    await copyText(markdownText);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1200);
+  };
 
   return (
     <article
@@ -87,20 +125,120 @@ export function MessageBubble({
     >
       <div
         className={cn(
-          "max-w-[92%] rounded-lg px-3 py-2 text-sm leading-6",
-          isUser
-            ? "bg-primary text-primary-foreground"
-            : "border bg-card text-card-foreground",
+          "max-w-[92%] rounded-[var(--surface-radius)] px-3 py-2 text-sm leading-6",
+          isUser ? "message-user" : "message-assistant text-card-foreground",
         )}
       >
-        <MessageParts
-          message={message}
-          isLastMessage={isLastMessage}
-          isStreaming={isStreaming}
-          onToolApproval={onToolApproval}
-        />
+        <div
+          className={cn(
+            "mb-1 flex items-center gap-1",
+            isUser ? "justify-end" : "justify-start",
+          )}
+        >
+          {markdownText.trim() ? (
+            <MessageIconButton
+              label={copied ? "Copied" : "Copy markdown"}
+              onClick={() => void copyMessage()}
+            >
+              {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+            </MessageIconButton>
+          ) : null}
+          {isUser && canBranch ? (
+            <MessageIconButton
+              label="Edit and branch"
+              onClick={() => {
+                setEditText(markdownText);
+                setIsEditing(true);
+              }}
+            >
+              <Pencil className="size-3" />
+            </MessageIconButton>
+          ) : null}
+        </div>
+        {isEditing ? (
+          <EditMessageForm
+            text={editText}
+            onTextChange={setEditText}
+            onCancel={() => setIsEditing(false)}
+            onSubmit={() => {
+              if (editText.trim()) {
+                onBranchMessage(message.id, editText);
+                setIsEditing(false);
+              }
+            }}
+          />
+        ) : (
+          <MessageParts
+            message={message}
+            isLastMessage={isLastMessage}
+            isStreaming={isStreaming}
+            onToolApproval={onToolApproval}
+          />
+        )}
       </div>
     </article>
+  );
+}
+
+function MessageIconButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className="inline-flex size-6 items-center justify-center rounded-[var(--control-radius)] text-current opacity-65 transition hover:bg-background/20 hover:opacity-100"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+function EditMessageForm({
+  text,
+  onTextChange,
+  onCancel,
+  onSubmit,
+}: {
+  text: string;
+  onTextChange: (text: string) => void;
+  onCancel: () => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <textarea
+        value={text}
+        onChange={(event) => onTextChange(event.target.value)}
+        className="max-h-48 min-h-24 resize-y rounded-[var(--control-radius)] border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      />
+      <div className="flex justify-end gap-1">
+        <button
+          type="button"
+          className="inline-flex h-7 items-center gap-1 rounded-[var(--control-radius)] border bg-card px-2 text-xs text-foreground shadow-[var(--shadow-control-muted)]"
+          onClick={onCancel}
+        >
+          <X className="size-3" />
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="inline-flex h-7 items-center gap-1 rounded-[var(--control-radius)] bg-primary px-2 text-xs text-primary-foreground shadow-[var(--shadow-control)]"
+          onClick={onSubmit}
+        >
+          <Check className="size-3" />
+          Branch
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -119,10 +257,14 @@ function MessageParts({
 
   return (
     <>
-      <ReasoningBlock
-        text={rendered.reasoningText}
-        isStreaming={rendered.isReasoningStreaming}
-      />
+      {message.role === "assistant" ? (
+        <AssistantActivityBlock
+          reasoningText={rendered.reasoningText}
+          toolParts={rendered.toolParts}
+          isStreaming={rendered.isActivityStreaming}
+          onToolApproval={onToolApproval}
+        />
+      ) : null}
 
       <AttachmentPartView files={rendered.files} isUser={message.role === "user"} />
 
@@ -130,37 +272,63 @@ function MessageParts({
         <TextPartView key={part.key} text={part.text} isUser={message.role === "user"} />
       ))}
 
-      {message.role === "assistant" && rendered.toolParts.length > 1 ? (
-        <ToolActivityTrace toolParts={rendered.toolParts} />
-      ) : null}
-
-      {rendered.toolParts.map((part, index) => (
-        <ToolPartView
-          key={`${part.type}-${"toolCallId" in part ? part.toolCallId : index}`}
-          part={part}
-          onToolApproval={onToolApproval}
-        />
-      ))}
+      {message.role !== "assistant"
+        ? rendered.toolParts.map((part, index) => (
+            <ToolPartView
+              key={`${part.type}-${"toolCallId" in part ? part.toolCallId : index}`}
+              part={part}
+              onToolApproval={onToolApproval}
+            />
+          ))
+        : null}
     </>
   );
 }
 
-function ReasoningBlock({
-  text,
+function AssistantActivityBlock({
+  reasoningText,
+  toolParts,
   isStreaming,
+  onToolApproval,
 }: {
-  text: string;
+  reasoningText: string;
+  toolParts: UIMessagePart<any, any>[];
   isStreaming: boolean;
+  onToolApproval: (id: string, approved: boolean, reason?: string) => void;
 }) {
-  if (!text.trim()) {
+  const hasReasoning = Boolean(reasoningText.trim());
+  const hasTools = toolParts.length > 0;
+
+  if (!hasReasoning && !hasTools) {
     return null;
   }
 
   return (
     <Reasoning className="mb-2 w-full" isStreaming={isStreaming}>
       <ReasoningTrigger />
-      <ReasoningContent className="rounded-md bg-muted/50 p-2 text-xs leading-5">
-        {text}
+      <ReasoningContent className="surface-raised rounded-[var(--control-radius)] p-2 text-xs leading-5">
+        <div className="space-y-2">
+          {hasReasoning ? (
+            <div className="ai-markdown prose prose-sm max-w-none text-muted-foreground">
+              <Streamdown>{reasoningText}</Streamdown>
+            </div>
+          ) : null}
+
+          {hasTools ? (
+            <ToolActivityTrace
+              toolParts={toolParts}
+              defaultOpen={isStreaming}
+            />
+          ) : null}
+
+          {toolParts.map((part, index) => (
+            <ToolPartView
+              key={`${part.type}-${"toolCallId" in part ? part.toolCallId : index}`}
+              part={part}
+              onToolApproval={onToolApproval}
+            />
+          ))}
+        </div>
       </ReasoningContent>
     </Reasoning>
   );
@@ -261,6 +429,7 @@ function ToolPartView({
 
   const toolName = getToolName(part);
   const label = getToolLabel(toolName);
+  const imageResult = getImageToolResult(toolName, part);
 
   if (part.state === "approval-requested") {
     return (
@@ -276,9 +445,13 @@ function ToolPartView({
     return null;
   }
 
+  if (part.state === "output-available" && isChromeAgentToolName(toolName)) {
+    return null;
+  }
+
   return (
     <Tool
-      className="mt-2 mb-0 overflow-hidden rounded-md bg-background/70"
+      className="surface-raised mt-2 mb-0 overflow-hidden rounded-[var(--control-radius)]"
       defaultOpen={part.state === "output-error" || part.state === "output-denied"}
     >
       <ToolHeader
@@ -288,6 +461,7 @@ function ToolPartView({
         className="px-2 py-2 text-xs"
       />
       <ToolContent className="space-y-2 px-3 py-2">
+        {imageResult ? <GeneratedImageResult result={imageResult} /> : null}
         <p
           className={cn(
             "text-xs leading-5 text-muted-foreground",
@@ -298,6 +472,52 @@ function ToolPartView({
         </p>
       </ToolContent>
     </Tool>
+  );
+}
+
+type GeneratedImageResultData = {
+  images: Array<{
+    id?: string;
+    dataUrl: string;
+    mediaType?: string;
+  }>;
+  model?: string;
+  prompt?: string;
+};
+
+function GeneratedImageResult({ result }: { result: GeneratedImageResultData }) {
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {result.images.map((image, index) => (
+          <figure
+            key={image.id ?? `${image.mediaType ?? "image"}-${index}`}
+            className="overflow-hidden rounded-[var(--control-radius)] border border-border/60 bg-background/40"
+          >
+            <img
+              src={image.dataUrl}
+              alt={`Generated image ${index + 1}`}
+              className="aspect-square w-full object-cover"
+              loading="lazy"
+            />
+            <figcaption className="flex items-center justify-between gap-2 px-2 py-1.5 text-[11px] text-muted-foreground">
+              <span>{image.mediaType ?? "image"}</span>
+              <a
+                className="inline-flex h-6 items-center rounded-[var(--control-radius)] border border-border/70 px-2 text-foreground hover:bg-muted"
+                download={`agent-chrome-image-${index + 1}.${imageExtension(image.mediaType)}`}
+                href={image.dataUrl}
+              >
+                Download
+              </a>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="space-y-1 text-[11px] leading-4 text-muted-foreground">
+        {result.model ? <p>Model: {result.model}</p> : null}
+        {result.prompt ? <p className="line-clamp-2">Prompt: {result.prompt}</p> : null}
+      </div>
+    </div>
   );
 }
 
@@ -320,7 +540,7 @@ function ToolApprovalCard({
     <Confirmation
       approval={part.approval}
       state={part.state}
-      className="mt-2 rounded-md bg-background/70 px-3 py-2"
+      className="surface-raised mt-2 rounded-[var(--control-radius)] px-3 py-2"
     >
       <ConfirmationTitle className="font-medium text-foreground">
         {label}
@@ -363,11 +583,16 @@ function ToolApprovalCard({
 
 function ToolActivityTrace({
   toolParts,
+  defaultOpen = false,
 }: {
   toolParts: UIMessagePart<any, any>[];
+  defaultOpen?: boolean;
 }) {
   return (
-    <ChainOfThought className="mt-2 rounded-md border bg-background/70 p-2">
+    <ChainOfThought
+      className="rounded-[var(--control-radius)] border border-border/60 bg-background/30 p-2"
+      defaultOpen={defaultOpen}
+    >
       <ChainOfThoughtHeader>Activity</ChainOfThoughtHeader>
       <ChainOfThoughtContent>
         {toolParts.filter(isToolUIPart).map((part, index) => {
@@ -441,6 +666,10 @@ function collectMessageParts(
     isLastMessage &&
     isStreaming &&
     (Boolean(lastPart && isReasoningUIPart(lastPart)) || lastTextHasOpenThink);
+  const isActivityStreaming =
+    isLastMessage &&
+    isStreaming &&
+    (reasoningParts.length > 0 || toolParts.length > 0 || lastTextHasOpenThink);
 
   return {
     reasoningText: reasoningParts.map((part) => part.trim()).filter(Boolean).join("\n\n"),
@@ -448,6 +677,7 @@ function collectMessageParts(
     files,
     toolParts,
     isReasoningStreaming,
+    isActivityStreaming,
   };
 }
 
@@ -494,10 +724,49 @@ function toAttachmentData(file: FileUIPart, index: number): AttachmentData {
   };
 }
 
+function messageToMarkdown(message: UIMessage) {
+  const chunks: string[] = [];
+
+  for (const part of message.parts) {
+    if (part.type === "text") {
+      if (message.role === "assistant") {
+        chunks.push(...splitThinkBlocks(part.text).visible);
+      } else {
+        chunks.push(part.text);
+      }
+      continue;
+    }
+
+    if (part.type === "file") {
+      chunks.push(`[Attachment: ${part.filename ?? part.mediaType ?? "file"}]`);
+    }
+  }
+
+  return chunks.map((chunk) => chunk.trim()).filter(Boolean).join("\n\n");
+}
+
+async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.append(textarea);
+  textarea.select();
+  document.execCommand("copy");
+  textarea.remove();
+}
+
 function getToolLabel(toolName: string) {
   return (
     dangerousToolLabels[toolName] ??
     agentToolMetadata.find((tool) => tool.name === toolName)?.label ??
+    supermemoryAgentToolMetadata.find((tool) => tool.name === toolName)?.label ??
+    chromeAgentToolMetadata.find((tool) => tool.name === toolName)?.label ??
     toolName.replace(/([a-z])([A-Z])/g, "$1 $2")
   );
 }
@@ -508,8 +777,16 @@ function getApprovalSentence(toolName: string) {
       return "Approve opening a browser URL.";
     case "copyToClipboard":
       return "Approve copying text to your clipboard.";
-    case "proposeMemoryUpdate":
-      return "Approve updating local personalization memory.";
+    case "createMemory":
+      return "Approve creating a local personalization memory.";
+    case "updateMemory":
+      return "Approve editing a local personalization memory.";
+    case "deleteMemory":
+      return "Approve deleting a local personalization memory.";
+    case "mergeMemories":
+      return "Approve merging local personalization memories.";
+    case "addMemory":
+      return "Approve saving this memory to Supermemory.";
     case "createImage":
       return "Approve creating an image from this request.";
     case "createVideo":
@@ -532,9 +809,7 @@ function getToolStatusMessage(toolName: string, part: UIMessagePart<any, any>) {
     case "approval-responded":
       return part.approval.approved ? "Approved. Continuing." : "Denied.";
     case "output-available":
-      return toolName === "proposeMemoryUpdate"
-        ? "Memory updated locally."
-        : "Tool completed.";
+      return getCompletedToolMessage(toolName, part);
     case "output-denied":
       return part.approval.reason ?? "Tool execution denied.";
     case "output-error":
@@ -594,4 +869,117 @@ function formatToolState(state: string) {
 
 function compactError(message: string) {
   return message.length > 220 ? `${message.slice(0, 220)}...` : message;
+}
+
+function getImageToolResult(
+  toolName: string,
+  part: UIMessagePart<any, any>,
+): GeneratedImageResultData | undefined {
+  if (toolName !== "createImage" || !isToolUIPart(part) || part.state !== "output-available") {
+    return undefined;
+  }
+
+  const output = part.output;
+  if (!output || typeof output !== "object") {
+    return undefined;
+  }
+
+  const candidate = output as {
+    images?: unknown;
+    model?: unknown;
+    prompt?: unknown;
+  };
+  if (!Array.isArray(candidate.images)) {
+    return undefined;
+  }
+
+  const images: GeneratedImageResultData["images"] = [];
+  for (const image of candidate.images) {
+    if (!image || typeof image !== "object") {
+      continue;
+    }
+
+    const item = image as {
+      id?: unknown;
+      dataUrl?: unknown;
+      mediaType?: unknown;
+    };
+
+    if (
+      typeof item.dataUrl !== "string" ||
+      !item.dataUrl.startsWith("data:image/")
+    ) {
+      continue;
+    }
+
+    images.push({
+      dataUrl: item.dataUrl,
+      ...(typeof item.id === "string" ? { id: item.id } : {}),
+      ...(typeof item.mediaType === "string" ? { mediaType: item.mediaType } : {}),
+    });
+  }
+
+  if (images.length === 0) {
+    return undefined;
+  }
+
+  return {
+    images,
+    ...(typeof candidate.model === "string" ? { model: candidate.model } : {}),
+    ...(typeof candidate.prompt === "string" ? { prompt: candidate.prompt } : {}),
+  };
+}
+
+function imageExtension(mediaType?: string) {
+  switch (mediaType) {
+    case "image/jpeg":
+      return "jpg";
+    case "image/webp":
+      return "webp";
+    case "image/png":
+    default:
+      return "png";
+  }
+}
+
+function getCompletedToolMessage(toolName: string, part: UIMessagePart<any, any>) {
+  if (toolName === "createMemory") {
+    return "Memory created locally.";
+  }
+
+  if (toolName === "updateMemory") {
+    return "Memory edited locally.";
+  }
+
+  if (toolName === "deleteMemory") {
+    return "Memory deleted locally.";
+  }
+
+  if (toolName === "mergeMemories") {
+    return "Memory records merged locally.";
+  }
+
+  if (toolName === "addMemory") {
+    return "Memory saved to Supermemory.";
+  }
+
+  if (!isToolUIPart(part)) {
+    return "Tool completed.";
+  }
+
+  const output = part.output;
+  if (output && typeof output === "object") {
+    const status = (output as { status?: unknown }).status;
+    const message = (output as { message?: unknown }).message;
+
+    if (status === "denied") {
+      return typeof message === "string" ? message : "Chrome tool denied by user.";
+    }
+
+    if (typeof message === "string" && message.trim()) {
+      return message.length > 160 ? `${message.slice(0, 160)}...` : message;
+    }
+  }
+
+  return "Tool completed.";
 }

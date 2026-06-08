@@ -1,5 +1,5 @@
 import { FileText, Globe2, PanelTop, RefreshCw, TextSelect, X } from "lucide-react";
-import type { BrowserContextPayload } from "@4gent/shared";
+import type { BrowserContextPayload } from "@agent-chrome/shared";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -60,14 +60,14 @@ export function ContextChips({
   ].filter(isContextChip);
 
   return (
-    <div className="flex min-h-8 items-center gap-1.5 overflow-x-auto px-3 pb-2">
+    <div className="flex min-h-8 items-center gap-1.5 overflow-x-auto px-1 pb-2">
       {chips.map((chip) => {
         const Icon = chip.icon;
 
         return (
           <div
             key={chip.key}
-            className="flex max-w-[180px] shrink-0 items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground"
+            className="context-chip flex max-w-[180px] shrink-0 items-center gap-1.5 rounded-[var(--control-radius)] px-2 py-1 text-xs text-muted-foreground"
           >
             <Icon className="size-3.5 shrink-0" />
             <span className="truncate">{chip.label}</span>

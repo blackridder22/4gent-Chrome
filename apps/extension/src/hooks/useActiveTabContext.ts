@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import type { BrowserContextPayload, ContextPreference } from "@4gent/shared";
+import type { BrowserContextPayload, ContextPreference } from "@agent-chrome/shared";
 import { getActiveTabContext } from "@/lib/chrome-messaging";
+import {
+  getMigratedStorageValue,
+  legacyStorageKey,
+  storageKey,
+} from "@/lib/storage-keys";
 
-const CONTEXT_PREFERENCE_KEY = "4gent:context-preference";
+const CONTEXT_PREFERENCE_KEY = storageKey("context-preference");
+const LEGACY_CONTEXT_PREFERENCE_KEY = legacyStorageKey("context-preference");
 
 export function useActiveTabContext() {
   const [preference, setPreferenceState] =
@@ -38,8 +44,11 @@ export function useActiveTabContext() {
   }, [preference]);
 
   useEffect(() => {
-    chrome.storage.local.get(CONTEXT_PREFERENCE_KEY).then((stored) => {
-      const storedPreference = stored[CONTEXT_PREFERENCE_KEY] as
+    getMigratedStorageValue<ContextPreference>(
+      CONTEXT_PREFERENCE_KEY,
+      LEGACY_CONTEXT_PREFERENCE_KEY,
+    ).then((stored) => {
+      const storedPreference = stored.value as
         | ContextPreference
         | undefined;
 

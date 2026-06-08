@@ -1,10 +1,13 @@
-import { transcriptionRequestSchema } from "@4gent/shared";
+import { transcriptionRequestSchema } from "@agent-chrome/shared";
 import { experimental_transcribe as transcribe } from "ai";
 import { ModelCredentialError, resolveOpenAITranscriptionModel } from "@/ai/models";
 import { corsHeaders, optionsResponse } from "@/http/cors";
 import { jsonError } from "@/http/errors";
+import { installConsoleLogCapture } from "@/logging/console-log-store";
 
 export const runtime = "nodejs";
+
+installConsoleLogCapture();
 
 export function OPTIONS(request: Request) {
   return optionsResponse(request);

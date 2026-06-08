@@ -1,10 +1,13 @@
 import { generateText } from "ai";
-import { titleRequestSchema } from "@4gent/shared";
+import { titleRequestSchema } from "@agent-chrome/shared";
 import { ModelCredentialError, resolveChatModel } from "@/ai/models";
 import { corsHeaders, optionsResponse } from "@/http/cors";
 import { jsonError } from "@/http/errors";
+import { installConsoleLogCapture } from "@/logging/console-log-store";
 
 export const runtime = "nodejs";
+
+installConsoleLogCapture();
 
 export function OPTIONS(request: Request) {
   return optionsResponse(request);

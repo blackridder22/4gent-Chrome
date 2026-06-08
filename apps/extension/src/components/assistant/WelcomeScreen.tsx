@@ -7,20 +7,19 @@ export function WelcomeScreen({
   onSelectPrompt: (prompt: string) => void;
 }) {
   return (
-    <div className="welcome-screen flex flex-1 flex-col items-center justify-center gap-8 overflow-y-auto px-6 py-8 text-center">
-      <LogoMark />
-      <div className="flex max-w-[360px] flex-col gap-2.5">
-        <div>
-          <h2 className="text-xl font-medium tracking-tight text-muted-foreground">
-            Hi there,
+    <div className="welcome-screen flex flex-1 flex-col items-center justify-center gap-7 overflow-y-auto px-6 py-8 text-center">
+      <div className="welcome-console flex w-full max-w-[22rem] flex-col items-center gap-5 px-4 py-5">
+        <LogoMark />
+        <div className="flex max-w-[320px] flex-col gap-1.5">
+          <h2 className="text-[20px] font-semibold leading-tight">
+            Agent console ready.
           </h2>
-          <h3 className="text-lg font-medium">Welcome back. How can I help?</h3>
+          <h3 className="text-xs font-medium text-muted-foreground">
+            What should we run?
+          </h3>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Choose a prompt or ask about the current page, selected text, or anything else.
-        </p>
+        <QuickActions onSelectPrompt={onSelectPrompt} />
       </div>
-      <QuickActions onSelectPrompt={onSelectPrompt} />
     </div>
   );
 }

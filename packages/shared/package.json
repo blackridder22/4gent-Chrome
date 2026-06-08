@@ -1,5 +1,5 @@
 {
-  "name": "@4gent/shared",
+  "name": "@agent-chrome/shared",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,6 +16,7 @@
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "ai": "^6.0.197",
     "zod": "^4.3.6"
   },
   "devDependencies": {

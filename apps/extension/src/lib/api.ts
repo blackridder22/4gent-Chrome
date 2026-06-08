@@ -23,3 +23,7 @@ export function titleEndpoint(apiUrl = defaultApiUrl) {
 export function transcriptionEndpoint(apiUrl = defaultApiUrl) {
   return `${normalizeApiUrl(apiUrl)}/api/transcribe`;
 }
+
+export function consoleLogEndpoint(apiUrl = defaultApiUrl) {
+  return `${normalizeApiUrl(apiUrl)}/api/console/log`;
+}
